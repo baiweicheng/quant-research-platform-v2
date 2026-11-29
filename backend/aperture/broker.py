@@ -228,6 +228,21 @@ class Broker:
             raise ResearchError("Paper account identity is missing.")
         return hashlib.sha256(str(account["id"]).encode()).hexdigest()
 
+    def cash_balance(self, expected_account_key):
+        account = self.read("/v2/account")
+        if not isinstance(account, dict) or account.get("currency") != "USD":
+            raise ResearchError("The broker did not return a USD cash balance.")
+        account_key = self.account_key(account)
+        if account_key != expected_account_key:
+            raise ResearchError(
+                "The paper account changed. Refresh the paper account first."
+            )
+        return {
+            "account_key": account_key,
+            "cash": str(decimal(account.get("cash"), "Broker cash")),
+            "checked_at": datetime.now(UTC).isoformat(),
+        }
+
     def clock(self):
         return self.read("/v2/clock")
 

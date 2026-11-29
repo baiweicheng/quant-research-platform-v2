@@ -6,18 +6,23 @@ import {
   Badge,
   DisclosureCard,
   Empty,
+  MarginStatus,
   MetricStrip,
   Notice,
   PeriodPicker,
 } from "./components";
 import { SignalAudit } from "./Fundamentals";
-import type { Decision, Period, Run, State, Strategy } from "./types";
+import type {
+  AccountCash,
+  Decision,
+  Period,
+  Run,
+  State,
+  Strategy,
+} from "./types";
 const Chart = lazy(() => import("./Chart"));
-export type PaperSnapshot = {
-  account_key: string;
+export type PaperSnapshot = AccountCash & {
   source?: string;
-  checked_at: string;
-  cash: string;
   equity: string;
   spendable_cash: string;
   buying_power?: string;
@@ -213,15 +218,44 @@ export function usePaper() {
   });
   return { ...query, launchError: launchCheck.error };
 }
+export function usePaperCash(snapshot?: PaperSnapshot | null) {
+  const accountKey = snapshot?.account_key;
+  const query = useQuery({
+    queryKey: ["paper-cash", accountKey],
+    queryFn: async () => {
+      const balance = await api<AccountCash>("/paper/cash", {});
+      if (balance.account_key !== accountKey) {
+        throw new Error("Paper account changed during the cash check.");
+      }
+      return balance;
+    },
+    enabled: !!accountKey,
+    refetchInterval: 30000,
+    retry: false,
+  });
+  const checked = query.data;
+  const balance =
+    checked &&
+    snapshot &&
+    Date.parse(checked.checked_at) >= Date.parse(snapshot.checked_at)
+      ? checked
+      : snapshot;
+  return {
+    balance,
+    status: query.isError ? "unavailable" : checked ? "checked" : "checking",
+  } as const;
+}
 function useAction() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: ({ path, body = {} }: { path: string; body?: unknown }) =>
       api(`/paper${path}`, body),
-    onSuccess: async () => {
+    onSuccess: async (_, { path }) => {
       await Promise.all([
         client.invalidateQueries({ queryKey: ["paper"] }),
         client.invalidateQueries({ queryKey: ["state"] }),
+        path === "/actions/sync" &&
+          client.invalidateQueries({ queryKey: ["paper-cash"] }),
       ]);
     },
   });
@@ -409,6 +443,8 @@ export default function PaperWorkspace({ state }: { state: State }) {
   const archivedStrategy = data?.archived_strategy;
   const canResume = cfg?.paused && !archivedStrategy;
   const snap = data?.snapshot;
+  const cash = usePaperCash(snap);
+  const accountCash = cash.balance?.cash;
   const providers = useQuery({
     queryKey: ["providers"],
     queryFn: () =>
@@ -515,6 +551,7 @@ export default function PaperWorkspace({ state }: { state: State }) {
           Refresh paper account
         </button>
       </div>
+      <MarginStatus {...cash} />
       {query.error && <Notice error>{query.error.message}</Notice>}
       {query.launchError && (
         <Notice error>
@@ -702,12 +739,13 @@ export default function PaperWorkspace({ state }: { state: State }) {
           <div className="paper-cash-grid">
             <div className="card">
               <h3>Account cash</h3>
-              <strong>{money(snap.cash)}</strong>
-              <p>
-                {cfg?.funding_policy === "paper_margin"
-                  ? "Negative cash is a simulated margin debit, even if sales were intended to cover it."
-                  : "Margin buying power is ignored by this saved cash-funded policy."}
-              </p>
+              <strong>{money(accountCash ?? snap.cash)}</strong>
+              {Number(accountCash) < 0 && (
+                <p>
+                  Check open sells at Alpaca and review any debit that remains
+                  after they finish.
+                </p>
+              )}
             </div>
             <div className="card">
               <h3>

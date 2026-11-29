@@ -247,6 +247,11 @@ export type State = {
     snapshot?: import("./Paper").PaperSnapshot | null;
   };
 };
+export type AccountCash = {
+  account_key: string;
+  cash: string;
+  checked_at: string;
+};
 export const PERIODS = ["1W", "1M", "3M", "6M", "YTD", "1Y", "All"] as const;
 export type Period = (typeof PERIODS)[number];
 type TradingCosts = {

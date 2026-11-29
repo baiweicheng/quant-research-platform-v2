@@ -41,6 +41,7 @@ from .store import decode, encode, now
 FINAL = {"complete", "blocked", "stopped", "expired", "superseded"}
 UNCERTAIN = {"unknown", "submitting"}
 CATCH_UP_DAYS = 7
+FILL_CHECK_MARGIN_PREFIX = "Simulated margin debit "
 
 
 @dataclass(frozen=True)
@@ -607,6 +608,23 @@ def public_state(store):
         (snap or {}).get("account_key"),
     ):
         fill_status = None
+    if fill_status:
+        # Retain cash observations in the recorded audit. The portfolio shows
+        # the current cash warning independently of that reconciliation.
+        issues = [
+            issue
+            for issue in fill_status["issues"]
+            if not issue.startswith(FILL_CHECK_MARGIN_PREFIX)
+        ]
+        if len(issues) != len(fill_status["issues"]):
+            needs_attention = issues or (TERMINAL - {"filled"}).intersection(
+                fill_status["counts"]
+            )
+            fill_status = {
+                **fill_status,
+                "issues": issues,
+                "status": "attention" if needs_attention else "checked",
+            }
     if performance and performance.get("account_key") not in (
         None,
         (snap or {}).get("account_key"),

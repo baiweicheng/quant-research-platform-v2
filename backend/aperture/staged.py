@@ -132,7 +132,7 @@ def fill_check(store, broker, *, performance=True):
 
 
 def update_fill_check(store, snapshot, saved, batches):
-    from .paper import UNCERTAIN, set_state
+    from .paper import FILL_CHECK_MARGIN_PREFIX, UNCERTAIN, set_state
     from .paper_adjustments import differences, proposed_review
 
     latest_batch = next(
@@ -142,7 +142,7 @@ def update_fill_check(store, snapshot, saved, batches):
     issues = list(snapshot["issues"])
     if decimal(snapshot["cash"]) < ZERO:
         issues.append(
-            f"Simulated margin debit {abs(decimal(snapshot['cash'])):,.2f} USD remains. Review broker cash and any unfinished sells. No automatic liquidation or cash transfer is performed."
+            f"{FILL_CHECK_MARGIN_PREFIX}{abs(decimal(snapshot['cash'])):,.2f} USD remains. Review broker cash and any unfinished sells. No automatic liquidation or cash transfer is performed."
         )
     counts = {}
     for o in latest_orders:
@@ -204,7 +204,7 @@ def update_fill_check(store, snapshot, saved, batches):
                 "complete",
                 "All staged orders filled and broker records reconciled. Actual prices and weights may differ from references."
                 + (
-                    " A simulated margin debit remains; inspect cash before the next review."
+                    " A simulated margin debit was present at reconciliation."
                     if decimal(snapshot["cash"]) < ZERO
                     else ""
                 )

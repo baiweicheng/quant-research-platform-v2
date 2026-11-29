@@ -47,13 +47,12 @@ const state: State = {
   reviews: [],
   account: { connected: false, planning_capital: "100000", mode: "research" },
 };
-function wrapper(children: React.ReactNode) {
+function wrapper(
+  children: React.ReactNode,
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+) {
   return (
-    <QueryClientProvider
-      client={
-        new QueryClient({ defaultOptions: { queries: { retry: false } } })
-      }
-    >
+    <QueryClientProvider client={client}>
       <MemoryRouter>{children}</MemoryRouter>
     </QueryClientProvider>
   );
@@ -65,6 +64,79 @@ function mockState() {
   );
 }
 afterEach(() => vi.unstubAllGlobals());
+
+it("shows the current broker debit on Overview and Portfolio until cash recovers", async () => {
+  const client = new QueryClient();
+  const snapshot = {
+    account_key: "fixture",
+    checked_at: "2026-11-27T21:00:00Z",
+    cash: "100",
+    equity: "100000",
+    buying_power: "200000",
+    spendable_cash: "100",
+    unsettled_sales: "0",
+    issues: [],
+    positions: [],
+    open_orders: [],
+  };
+  let cash = "-123.45";
+  let unavailable = false;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (path: string) => {
+      if (path === "/api/paper/cash" && unavailable) {
+        return { ok: false, status: 503, json: async () => ({}) };
+      }
+      const body =
+        path === "/api/state"
+          ? {
+              ...state,
+              account: {
+                ...state.account,
+                connected: true,
+                mode: "paper",
+                snapshot,
+              },
+            }
+          : path === "/api/paper/cash"
+            ? {
+                account_key: snapshot.account_key,
+                cash,
+                checked_at: "2026-11-30T15:00:00Z",
+              }
+            : path === "/api/paper"
+              ? { snapshot, plans: [], orders: [], events: [] }
+              : {};
+      return { ok: true, json: async () => body };
+    }),
+  );
+
+  render(wrapper(<App />, client));
+  expect(await screen.findByText("Margin in use · $123.45")).toBeVisible();
+  await userEvent.click(screen.getByRole("link", { name: "Portfolio" }));
+  expect(await screen.findByText("Margin in use · $123.45")).toBeVisible();
+  expect(screen.getByText("-$123.45")).toBeVisible();
+
+  unavailable = true;
+  await client.invalidateQueries({ queryKey: ["paper-cash"] });
+  expect(
+    await screen.findByText("Last reported margin use · $123.45"),
+  ).toBeVisible();
+  expect(screen.getByText(/Cash check unavailable/)).toBeVisible();
+
+  unavailable = false;
+  cash = "0.00";
+  await client.invalidateQueries({ queryKey: ["paper-cash"] });
+  await waitFor(() =>
+    expect(
+      screen.queryByText(/reported margin use|Margin in use/),
+    ).not.toBeInTheDocument(),
+  );
+  await userEvent.click(screen.getByRole("link", { name: "Overview" }));
+  expect(
+    screen.queryByText(/reported margin use|Margin in use/),
+  ).not.toBeInTheDocument();
+});
 
 describe("honest research workspace", () => {
   it("shows planning capital without fabricated account returns", async () => {

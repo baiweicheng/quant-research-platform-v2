@@ -345,6 +345,20 @@ def create_app(
 
         return public_state(store)
 
+    @app.post("/api/paper/cash")
+    def paper_cash(response: Response):
+        from .broker import Broker
+
+        snapshot = store.preference("paper_snapshot") or {}
+        if not (account_key := snapshot.get("account_key")):
+            raise ResearchError("Refresh the paper account to connect it first.")
+        broker = Broker()
+        try:
+            response.headers["Cache-Control"] = "no-store"
+            return broker.cash_balance(account_key)
+        finally:
+            broker.close()
+
     @app.post("/api/paper/config")
     def paper_config(payload: PaperConfigRequest):
         from .paper import save_configuration

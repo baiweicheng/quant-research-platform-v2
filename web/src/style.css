@@ -342,6 +342,19 @@ footer span span {
   color: #876c39;
   border-color: #f0e5d1;
 }
+.margin-status {
+  margin: 6px 0;
+}
+.margin-status .badge {
+  color: #765a2b;
+  white-space: normal;
+}
+.margin-status small {
+  display: block;
+  color: #6d7c72;
+  font-size: var(--font-caption);
+  margin-top: 3px;
+}
 .badge.light {
   background: #ffffff13;
   color: #d0dfc9;

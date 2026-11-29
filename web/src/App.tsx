@@ -16,6 +16,7 @@ import {
   Badge,
   DisclosureCard,
   Empty,
+  MarginStatus,
   MetricStrip,
   Notice,
   Step,
@@ -34,7 +35,11 @@ import {
   mergerActionGaps,
   reviewedActionCorrections,
 } from "./snapshots";
-import PaperWorkspace, { PaperPerformance, PaperWeekly } from "./Paper";
+import PaperWorkspace, {
+  PaperPerformance,
+  PaperWeekly,
+  usePaperCash,
+} from "./Paper";
 import {
   FundamentalsPanel,
   FundamentalDetails,
@@ -241,6 +246,7 @@ function Overview({
   onPortfolio: () => void;
 }) {
   const latest = state.reviews[0];
+  const cash = usePaperCash(state.account.snapshot);
   return (
     <>
       <div className="hero">
@@ -269,6 +275,7 @@ function Overview({
               ? `Paper · ${state.account.snapshot?.source ?? "Alpaca"} · last synced ${new Date(state.account.snapshot!.checked_at).toLocaleString()}`
               : "Research only · No brokerage account connected"}
           </small>
+          <MarginStatus {...cash} />
         </div>
       </div>
       {state.account.connected ? (

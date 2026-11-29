@@ -9,8 +9,8 @@ import {
   X,
 } from "lucide-react";
 import type { ReactNode } from "react";
-import { percent, points } from "./api";
-import type { Metrics, Period } from "./types";
+import { money, percent, points } from "./api";
+import type { AccountCash, Metrics, Period } from "./types";
 import { PERIODS } from "./types";
 
 export function Badge({
@@ -21,6 +21,38 @@ export function Badge({
   tone?: string;
 }) {
   return <span className={`badge ${tone}`}>{children}</span>;
+}
+export function MarginStatus({
+  balance,
+  status,
+}: {
+  balance?: AccountCash | null;
+  status: "checking" | "checked" | "unavailable";
+}) {
+  if (!balance) return null;
+  const debit = -Number(balance.cash);
+  const inUse = debit > 0;
+  const unavailable = status === "unavailable";
+  if (!inUse && !unavailable) return null;
+  const label =
+    status === "checked" ? "Margin in use" : "Last reported margin use";
+  const amount = debit < 0.01 ? "less than $0.01" : money(debit);
+  return (
+    <div className="margin-status">
+      <span role="status">
+        <Badge tone="amber">
+          {inUse ? `${label} · ${amount}` : "Margin check unavailable"}
+        </Badge>
+      </span>
+      <small>
+        {inUse && unavailable ? "Cash check unavailable · " : ""}
+        Checked{" "}
+        <time dateTime={balance.checked_at}>
+          {new Date(balance.checked_at).toLocaleString()}
+        </time>
+      </small>
+    </div>
+  );
 }
 export function Help({ text }: { text: string }) {
   return (

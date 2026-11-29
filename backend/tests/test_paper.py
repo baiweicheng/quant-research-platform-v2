@@ -1194,6 +1194,76 @@ def test_unstable_account_reads_are_retryable_not_submission(paper):
     )
 
 
+def test_paper_cash_checks_only_the_connected_broker_account(tmp_path, monkeypatch):
+    app = create_app(tmp_path / "cash.sqlite3", None)
+    store = app.state.store
+    account = {"id": "fixture", "cash": "-127.34", "currency": "USD"}
+    reads = []
+
+    def handler(request):
+        assert request.method == "GET" and str(request.url) == PAPER_URL + "/v2/account"
+        reads.append(dict(account))
+        return httpx.Response(200, json=account)
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as transport:
+        broker = Broker(transport, Settings("cash-fixture", "fixture"))
+        monkeypatch.setattr(broker.pace, "acquire", lambda: None)
+        monkeypatch.setattr("aperture.broker.Broker", lambda: broker)
+        with TestClient(app) as client:
+            path = "/api/paper/cash"
+            headers = {"X-Aperture-Client": "1"}
+            assert client.post(path).status_code == 403
+            assert client.post(path, headers=headers).status_code == 422
+            assert not reads
+
+            snapshot = {"account_key": broker.account_key(account), "cash": "100"}
+            store.set_preference("paper_snapshot", snapshot)
+            debit = client.post(path, headers=headers)
+            assert (
+                debit.status_code == 200
+                and debit.headers["cache-control"] == "no-store"
+            )
+            assert debit.json() == {
+                "account_key": snapshot["account_key"],
+                "cash": "-127.34",
+                "checked_at": debit.json()["checked_at"],
+            }
+            assert datetime.fromisoformat(
+                debit.json()["checked_at"]
+            ).utcoffset() == UTC.utcoffset(None)
+
+            account["cash"] = "0.00"
+            assert client.post(path, headers=headers).json()["cash"] == "0.00"
+            account["cash"] = "NaN"
+            assert client.post(path, headers=headers).status_code == 422
+            account.update(id="another account", cash="-25")
+            assert client.post(path, headers=headers).status_code == 422
+            assert len(reads) == 4
+
+    assert store.preference("paper_snapshot") == snapshot
+    assert not store.jobs() and not orders(store)
+
+
+def test_saved_fill_checks_leave_margin_to_the_current_cash_display(tmp_path):
+    store = Store(tmp_path / "old-cash.sqlite3")
+    legacy = {
+        "status": "attention",
+        "counts": {"filled": 2},
+        "issues": ["Simulated margin debit 127.34 USD remains. Review broker cash."],
+    }
+    store.set_preference("paper_fill_check", legacy)
+    assert public_state(store)["fill_check"] == {
+        **legacy,
+        "status": "checked",
+        "issues": [],
+    }
+    assert store.preference("paper_fill_check") == legacy
+
+    incomplete = {**legacy, "counts": {"filled": 1, "canceled": 1}}
+    store.set_preference("paper_fill_check", incomplete)
+    assert public_state(store)["fill_check"] == {**incomplete, "issues": []}
+
+
 def test_broker_cash_ignores_margin_and_excludes_unsettled_sales():
     at = datetime(2026, 11, 3, 15, tzinfo=UTC)
     account = {
