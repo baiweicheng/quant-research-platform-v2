@@ -68,7 +68,7 @@ Downloads and updates include the required source checks automatically. There is
 
 **Liquidity and Volatility Rotation** is available in Research and Paper Settings. It uses filed profitability as an eligibility screen, with volatility-adjusted liquidity, risk-adjusted trends and a rebound rule after broad market declines. [Strategy rules and annual results](docs/LIQUIDITY_VOLATILITY_ROTATION.md)
 
-**Operating Efficiency and Volatility Budgeting** is available as a research-only weekly hybrid strategy. It combines SEC net operating asset turnover, cash reserves, and revenue growth with volatility compression, directional efficiency, and daytime minus overnight flow, sized by dollar volume, fundamental rank, and 63-session volatility. [Strategy rules and 2017–2023 results](docs/OPERATING_EFFICIENCY_VOLATILITY.md)
+**Operating Efficiency and Volatility Budgeting** is available in Research and Paper Settings. It combines SEC net operating asset turnover, cash reserves, and revenue growth with volatility compression, directional efficiency, and daytime minus overnight flow, sized by dollar volume, fundamental rank, and 63-session volatility. [Strategy rules and results](docs/OPERATING_EFFICIENCY_VOLATILITY.md)
 
 To start fresh, open **Data → Workspace maintenance → Reset workspace**. Review the preview, type **RESET WORKSPACE**, then choose **Reset permanently**. The reset clears saved research and downloads and preserves paper trading history and configuration. See the [workspace reset details](docs/RESEARCH_LIBRARY.md#reset-the-research-workspace).
 

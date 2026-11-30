@@ -7,7 +7,6 @@ from aperture import backtest, calendar, periodic_income
 from aperture.domain import (
     Bar,
     Dataset,
-    ResearchError,
     backtest_policy,
     paper_strategy,
     strategy,
@@ -300,16 +299,15 @@ def test_operating_efficiency_respects_caps_multiclass_dedup_and_cutoff():
     )
 
 
-def test_operating_efficiency_backtest_runs_and_stays_research_only():
+def test_operating_efficiency_backtest_runs_and_supports_paper_selection():
     days = calendar.sessions(date(2016, 1, 4), date(2017, 2, 10))
     symbols = [f"T{i:02d}" for i in range(30)]
     ds = _synthetic_dataset(symbols, days)
     recipe = strategy(STRATEGY_ID)
-    assert recipe["research_only"] is True
+    assert not recipe.get("research_only")
     assert recipe["requires_periodic_income"] is True
     assert recipe["calendar_year_comparison"] is True
-    with pytest.raises(ResearchError):
-        paper_strategy(STRATEGY_ID)
+    assert paper_strategy(STRATEGY_ID)["id"] == STRATEGY_ID
 
     res = backtest.run(
         ds,

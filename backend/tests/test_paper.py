@@ -544,6 +544,7 @@ def test_new_paper_recipes_preserve_strategy_weights_and_approval(
         "liquidity_breadth",
         "earnings_pullback_rotation",
         "liquidity_volatility_rotation",
+        "operating_efficiency_volatility",
     ],
 )
 def test_weekly_paper_review_uses_model_weights_and_pinned_filings(
@@ -591,7 +592,54 @@ def test_weekly_paper_review_uses_model_weights_and_pinned_filings(
             for root, data in (
                 (
                     "api/xbrl/companyfacts",
-                    {"facts": {"us-gaap": {"NetIncomeLoss": {"units": {"USD": pair}}}}},
+                    {
+                        "facts": {
+                            "us-gaap": {
+                                "NetIncomeLoss": {"units": {"USD": pair}},
+                                "Assets": {
+                                    "units": {
+                                        "USD": [
+                                            {
+                                                "accn": accession,
+                                                "form": "10-Q",
+                                                "filed": "2026-10-08",
+                                                "end": "2026-09-30",
+                                                "val": 1000 * index,
+                                            }
+                                        ]
+                                    }
+                                },
+                                "CashAndCashEquivalentsAtCarryingValue": {
+                                    "units": {
+                                        "USD": [
+                                            {
+                                                "accn": accession,
+                                                "form": "10-Q",
+                                                "filed": "2026-10-08",
+                                                "end": "2026-09-30",
+                                                "val": 150 * index,
+                                            }
+                                        ]
+                                    }
+                                },
+                                "Revenues": {
+                                    "units": {
+                                        "USD": [
+                                            {
+                                                "accn": accession,
+                                                "form": "10-Q",
+                                                "filed": "2026-10-08",
+                                                "start": f"{year}-07-01",
+                                                "end": f"{year}-09-30",
+                                                "val": 500 + value,
+                                            }
+                                            for year, value in ((2025, 100), (2026, 100 + index))
+                                        ]
+                                    }
+                                },
+                            }
+                        }
+                    },
                 ),
                 ("submissions", {}),
             ):
