@@ -18,18 +18,23 @@ from .domain import (
 )
 from .ledger import apply_actions, buy, rebalance, reinvest_research_income
 from .lifecycles import recipients
-from .liquidity_breadth import STRATEGY_ID as LIQUIDITY_BREADTH, LiquidityBreadth
+from .liquidity_breadth import STRATEGY_ID as LIQUIDITY_BREADTH
+from .liquidity_breadth import LiquidityBreadth
 from .liquidity_volatility import (
     STRATEGY_ID as LIQUIDITY_VOLATILITY,
-    LiquidityVolatilityRotation,
 )
-from .operating_efficiency import (
-    STRATEGY_ID as OPERATING_EFFICIENCY,
-    OperatingEfficiencyVolatility,
+from .liquidity_volatility import (
+    LiquidityVolatilityRotation,
 )
 from .market_capture import weekly_income_model
 from .membership import HISTORY_NOTE, eligible, validate_coverage
 from .metrics import calendar_year_returns, windows
+from .operating_efficiency import (
+    STRATEGY_ID as OPERATING_EFFICIENCY,
+)
+from .operating_efficiency import (
+    OperatingEfficiencyVolatility,
+)
 from .portfolio import target_weights, uses_liquidity_weights
 from .research_data import blocked_inputs, indexed_issues, security_events
 from .sector_evidence import GICS_SCHEDULE
@@ -366,8 +371,14 @@ def run(
         )
         if day in decisions and day != days[-1]:
             if tracker is not None:
+                options = {}
+                if identifier == OPERATING_EFFICIENCY:
+                    options["current_weights"] = {
+                        symbol: quantity * closes[symbol] / value
+                        for symbol, quantity in portfolio.positions.items()
+                    }
                 ranked, excluded, targets, allocation_notes, factor_audit = (
-                    tracker.decision(day, policy, previous_targets)
+                    tracker.decision(day, policy, previous_targets, **options)
                 )
                 previous_targets = targets
             else:

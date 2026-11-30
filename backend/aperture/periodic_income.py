@@ -1,14 +1,14 @@
 """Original 10-Q/10-K income pairs from a snapshot's immutable EDGAR captures."""
 
+import gzip
+import json
+import re
 from collections import defaultdict
 from dataclasses import dataclass, replace
 from datetime import date
 from functools import lru_cache
 from hashlib import sha256
-import gzip
-import json
 from math import isfinite
-import re
 
 from . import reviewed_periodic_income
 from .annual_income import ACCESSION, NET_INCOME_TAGS
@@ -18,17 +18,19 @@ PERIODIC_INCOME_TAGS = (
     *NET_INCOME_TAGS,
     "NetIncomeLossAvailableToCommonStockholdersBasic",
 )
-REVENUE_TAGS = (
-    "RevenueFromContractWithCustomerExcludingAssessedTax",
-    "RevenueFromContractWithCustomerIncludingAssessedTax",
+_TOTAL_REVENUE_TAGS = (
+    "RevenuesNetOfInterestExpense",
     "Revenues",
     "SalesRevenueNet",
     "RegulatedAndUnregulatedOperatingRevenue",
     "RealEstateRevenueNet",
-    "OperatingLeasesIncomeStatementLeaseRevenue",
-    "RevenueFromContractWithCustomerProductAndServiceExcludingAssessedTax",
-    "RevenuesNetOfInterestExpense",
 )
+_CONTRACT_REVENUE_TAGS = (
+    "RevenueFromContractWithCustomerExcludingAssessedTax",
+    "RevenueFromContractWithCustomerIncludingAssessedTax",
+    "RevenueFromContractWithCustomerProductAndServiceExcludingAssessedTax",
+)
+REVENUE_TAGS = (*_TOTAL_REVENUE_TAGS, *_CONTRACT_REVENUE_TAGS)
 CASH_TAGS = (
     "CashAndCashEquivalentsAtCarryingValue",
     "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents",
@@ -41,7 +43,7 @@ CASH_TAGS = (
 _COMPONENT_REVENUE_TAGS = (
     "SalesRevenueGoodsNet",
     "SalesRevenueServicesNet",
-    "InterestAndDividendIncomeOperating",
+    "InterestIncomeExpenseNet",
     "NoninterestIncome",
 )
 _ANCHOR_TAGS = frozenset(
@@ -85,6 +87,7 @@ class IncomeReport:
     cash: float | None = None
     revenue: float | None = None
     prior_revenue: float | None = None
+    revenue_concept: str | None = None
 
     @property
     def scale(self):
@@ -135,14 +138,6 @@ def _original_statement(cik, report):
     )
 
 
-def _unique_flow(flow_facts, tags, start, end):
-    for tag in tags:
-        vals = flow_facts.get((tag, start, end), ())
-        if len(vals) == 1:
-            return float(next(iter(vals)))
-    return None
-
-
 def _unique_instant(instant_facts, tags, end, *, positive_only=False):
     for tag in tags:
         vals = instant_facts.get((tag, end), ())
@@ -153,69 +148,39 @@ def _unique_instant(instant_facts, tags, end, *, positive_only=False):
     return None
 
 
-def _financial_inputs(report, instant_facts, flow_facts):
-    """Extract unambiguous filing balance-sheet assets, cash, and revenue pair."""
-    assets = _unique_instant(instant_facts, ("Assets",), report.end, positive_only=True)
-    cash = _unique_instant(instant_facts, CASH_TAGS, report.end, positive_only=False)
-    revenue = prior_revenue = None
-    if report.start and report.prior_start and report.prior_end:
-        rcur = _unique_flow(flow_facts, REVENUE_TAGS, report.start, report.end)
-        rprv = _unique_flow(
-            flow_facts, REVENUE_TAGS, report.prior_start, report.prior_end
-        )
-        if rcur is None:
-            goods = _unique_flow(
-                flow_facts, ("SalesRevenueGoodsNet",), report.start, report.end
+def _revenue_pair(report, facts):
+    """Use one reporting definition across both periods of the original filing."""
+    if not (report.start and report.prior_start and report.prior_end):
+        return None, None, None
+    sources = (
+        *((tag,) for tag in _TOTAL_REVENUE_TAGS),
+        ("InterestIncomeExpenseNet", "NoninterestIncome"),
+        ("SalesRevenueGoodsNet", "SalesRevenueServicesNet"),
+        *((tag,) for tag in _CONTRACT_REVENUE_TAGS),
+    )
+    periods = ((report.start, report.end), (report.prior_start, report.prior_end))
+    broader_facts = [set(), set()]
+    for tags in sources:
+        operands = [
+            [facts.get((tag, start, end), ()) for tag in tags] for start, end in periods
+        ]
+        if all(len(values) == 1 for period in operands for values in period):
+            current, prior = (
+                sum(next(iter(values)) for values in period) for period in operands
             )
-            services = _unique_flow(
-                flow_facts, ("SalesRevenueServicesNet",), report.start, report.end
-            )
-            if goods is not None or services is not None:
-                rcur = (goods or 0.0) + (services or 0.0)
-                pg = _unique_flow(
-                    flow_facts,
-                    ("SalesRevenueGoodsNet",),
-                    report.prior_start,
-                    report.prior_end,
+            if (
+                current > 0
+                and prior > 0
+                and all(
+                    not seen or seen == {value}
+                    for seen, value in zip(broader_facts, (current, prior))
                 )
-                ps = _unique_flow(
-                    flow_facts,
-                    ("SalesRevenueServicesNet",),
-                    report.prior_start,
-                    report.prior_end,
-                )
-                rprv = (pg or 0.0) + (ps or 0.0) if (pg is not None or ps is not None) else None
-        if rcur is None:
-            iop = _unique_flow(
-                flow_facts,
-                ("InterestAndDividendIncomeOperating",),
-                report.start,
-                report.end,
-            )
-            if iop is not None:
-                nio = _unique_flow(
-                    flow_facts, ("NoninterestIncome",), report.start, report.end
-                )
-                rcur = iop + (nio or 0.0)
-                piop = _unique_flow(
-                    flow_facts,
-                    ("InterestAndDividendIncomeOperating",),
-                    report.prior_start,
-                    report.prior_end,
-                )
-                if piop is not None:
-                    pnio = _unique_flow(
-                        flow_facts,
-                        ("NoninterestIncome",),
-                        report.prior_start,
-                        report.prior_end,
-                    )
-                    rprv = piop + (pnio or 0.0)
-        if rcur is not None and rcur > 0:
-            revenue = rcur
-            if rprv is not None and rprv > 0:
-                prior_revenue = rprv
-    return assets, cash, revenue, prior_revenue
+            ):
+                return float(current), float(prior), " + ".join(tags)
+        if len(tags) == 1:
+            for seen, (values,) in zip(broader_facts, operands):
+                seen.update(values)
+    return None, None, None
 
 
 def normalize(company, submissions=None, *, reviewed_statements=False):
@@ -306,17 +271,18 @@ def normalize(company, submissions=None, *, reviewed_statements=False):
             if report.income is None and reviewed_statements:
                 report = reviewed_periodic_income.recover(cik, report)
         if report.income is not None:
-            assets, cash, revenue, prior_revenue = _financial_inputs(
-                report, instants.get(key, {}), flow_facts
+            instant_facts = instants.get(key, {})
+            revenue, prior_revenue, concept = _revenue_pair(report, flow_facts)
+            report = replace(
+                report,
+                assets=_unique_instant(
+                    instant_facts, ("Assets",), report.end, positive_only=True
+                ),
+                cash=_unique_instant(instant_facts, CASH_TAGS, report.end),
+                revenue=revenue,
+                prior_revenue=prior_revenue,
+                revenue_concept=concept,
             )
-            if any(v is not None for v in (assets, cash, revenue, prior_revenue)):
-                report = replace(
-                    report,
-                    assets=assets,
-                    cash=cash,
-                    revenue=revenue,
-                    prior_revenue=prior_revenue,
-                )
         reports.append(report)
     return reports
 

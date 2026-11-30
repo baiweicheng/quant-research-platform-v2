@@ -342,6 +342,7 @@ export function SignalAudit({
   const rotationMode = decision.factor_coverage?.sleeve;
   const marketLogReturn = decision.factor_coverage?.market_log_return_126;
   const marketTrendGap = decision.factor_coverage?.market_trend_gap_252;
+  const volatilityBudget = decision.factor_coverage?.volatility_budget;
   const rebound = rotationMode === "rebound";
   const rotationExplanation =
     marketTrendGap === undefined
@@ -376,7 +377,9 @@ export function SignalAudit({
           {liquidityBreadth
             ? "Sector breadth is the share of qualifying stocks above their 200-session averages. Lower market breadth favors smaller SPY betas when sizing positions."
             : operatingEfficiency
-              ? "Top 70 liquid profitable issuers ranked 60% on operating asset turnover, cash/assets, and YoY revenue growth and 40% on volatility compression, 63-session Kaufman efficiency, and daytime vs overnight flow."
+              ? volatilityBudget
+                ? "The strategy ranks fundamental signals within sectors and technical signals across the liquid pool."
+                : "The original recipe ranked operating asset turnover, cash/assets, revenue growth and technical signals across the liquid pool."
               : liquidityVolatility
                 ? rotationExplanation
                 : marketCapture
@@ -411,6 +414,14 @@ export function SignalAudit({
                 unavailable.
               </p>
             ),
+          )}
+          {volatilityBudget && (
+            <p>
+              Estimated annual volatility{" "}
+              {percent(volatilityBudget.estimated_volatility)} · SPY budget{" "}
+              {percent(volatilityBudget.spy_volatility)} ·
+              {volatilityBudget.retained_weights} small weight changes avoided.
+            </p>
           )}
           <p className="field-hint">
             Inputs assessed for {decision.factor_coverage.assessed} of{" "}
@@ -522,9 +533,10 @@ export function SignalAudit({
                         </>
                       ) : operatingEfficiency ? (
                         <>
-                          NOAT{" "}
-                          {c.net_operating_asset_turnover?.toFixed(2) ?? "—"} ·
-                          Cash/Assets {percent(c.cash_to_assets)} · Rev{" "}
+                          {c.asset_turnover === undefined
+                            ? `NOAT ${c.net_operating_asset_turnover?.toFixed(2) ?? "—"}`
+                            : `Asset turnover ${c.asset_turnover.toFixed(2)}`}{" "}
+                          · Cash/Assets {percent(c.cash_to_assets)} · Rev{" "}
                           {percent(c.revenue_growth, true)}
                           <br />
                           KER63 {c.kaufman_efficiency_ratio?.toFixed(2) ??
@@ -533,6 +545,12 @@ export function SignalAudit({
                           {c.volatility_compression?.toFixed(2) ?? "—"} ·{" "}
                           Intraday−Overnight{" "}
                           {percent(c.intraday_minus_overnight, true)}
+                          {c.revenue_concept && (
+                            <>
+                              <br />
+                              Revenue source {c.revenue_concept}
+                            </>
+                          )}
                         </>
                       ) : liquidityVolatility ? (
                         <>

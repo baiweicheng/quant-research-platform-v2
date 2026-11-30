@@ -82,6 +82,8 @@ export type Signal = {
     cash?: string;
     revenue?: string;
     prior_revenue?: string;
+    revenue_concept?: string;
+    asset_turnover?: number;
     net_operating_asset_turnover?: number;
     cash_to_assets?: number;
     revenue_growth?: number;
@@ -124,6 +126,12 @@ export type Decision = {
     assessed: number;
     market_log_return_126?: number;
     market_trend_gap_252?: number;
+    volatility_budget?: {
+      estimated_volatility: number;
+      unscaled_volatility: number;
+      spy_volatility: number;
+      retained_weights: number;
+    };
     sleeve?: "relative" | "pullback" | "liquidity" | "rebound";
     market_regime?: {
       state: "weak" | "mixed" | "strong";

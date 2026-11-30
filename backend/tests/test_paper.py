@@ -23,6 +23,7 @@ from aperture.paper import (
     month_end_used,
     orders,
     plan,
+    plans,
     prepare,
     public_state,
     reconcile,
@@ -537,18 +538,20 @@ def test_new_paper_recipes_preserve_strategy_weights_and_approval(
 
 
 @pytest.mark.parametrize(
-    "identifier",
+    "identifier, filing_state",
     [
-        "earnings_reaction_tracker",
-        "earnings_market_capture",
-        "liquidity_breadth",
-        "earnings_pullback_rotation",
-        "liquidity_volatility_rotation",
-        "operating_efficiency_volatility",
+        ("earnings_reaction_tracker", "complete"),
+        ("earnings_market_capture", "complete"),
+        ("liquidity_breadth", "complete"),
+        ("earnings_pullback_rotation", "complete"),
+        ("liquidity_volatility_rotation", "complete"),
+        ("operating_efficiency_volatility", "complete"),
+        ("operating_efficiency_volatility", "missing_revenue"),
+        ("operating_efficiency_volatility", "nonpositive_income"),
     ],
 )
 def test_weekly_paper_review_uses_model_weights_and_pinned_filings(
-    paper, monkeypatch, identifier
+    paper, monkeypatch, identifier, filing_state
 ):
     store, broker, old = paper
     decision = date(2026, 10, 30)
@@ -587,7 +590,10 @@ def test_weekly_paper_review_uses_model_weights_and_pinned_filings(
                     "end": f"{year}-09-30",
                     "val": value,
                 }
-                for year, value in ((2025, 100), (2026, 100 + index))
+                for year, value in (
+                    (2025, 100),
+                    (2026, -1 if filing_state == "nonpositive_income" else 100 + index),
+                )
             ]
             for root, data in (
                 (
@@ -633,7 +639,10 @@ def test_weekly_paper_review_uses_model_weights_and_pinned_filings(
                                                 "end": f"{year}-09-30",
                                                 "val": 500 + value,
                                             }
-                                            for year, value in ((2025, 100), (2026, 100 + index))
+                                            for year, value in (
+                                                (2025, 100),
+                                                (2026, 100 + index),
+                                            )
                                         ]
                                     }
                                 },
@@ -643,6 +652,11 @@ def test_weekly_paper_review_uses_model_weights_and_pinned_filings(
                 ),
                 ("submissions", {}),
             ):
+                if (
+                    root == "api/xbrl/companyfacts"
+                    and filing_state == "missing_revenue"
+                ):
+                    del data["facts"]["us-gaap"]["Revenues"]
                 observations.append(
                     store.observe(
                         "sec",
@@ -684,7 +698,21 @@ def test_weekly_paper_review_uses_model_weights_and_pinned_filings(
     monkeypatch.setattr(
         "aperture.paper.rank", lambda *a, **kw: pytest.fail("Used legacy ranking")
     )
+    if filing_state == "missing_revenue":
+        with pytest.raises(ResearchError, match="no verified targets"):
+            prepared((store, broker, cfg))
+        assert not plans(store)
+        assert not broker.submissions
+        return
     draft = prepared((store, broker, cfg))
+    if filing_state == "nonpositive_income":
+        assert draft["targets"] == []
+        assert {row["symbol"] for row in draft["changes"] if row["side"] == "sell"} == {
+            "AAPL",
+            "ORCL",
+        }
+        assert not broker.submissions
+        return
     inputs = replace(
         ds,
         bars={s: bars[s] for s in ("AAPL", "MSFT", "SPY")},

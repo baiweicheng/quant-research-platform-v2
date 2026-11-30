@@ -33,6 +33,7 @@ from .domain import (
     paper_strategy,
     strategy,
 )
+from .operating_efficiency import STRATEGY_ID as OPERATING_EFFICIENCY
 from .periodic_income import load_reports
 from .portfolio import target_weights, uses_liquidity_weights
 from .signals import rank
@@ -883,6 +884,7 @@ def prepare(store, job, progress, broker):
             "Choose the paper strategy, universe and risk policy first."
         )
     recipe = paper_strategy(cfg["strategy_id"])
+    operating_efficiency = recipe["id"] == OPERATING_EFFICIENCY
     if recipe["version"] != cfg["strategy_version"]:
         raise ResearchError(
             "The strategy implementation version changed. Save new settings and obtain fresh approval."
@@ -905,6 +907,7 @@ def prepare(store, job, progress, broker):
         )
     ensure_account(snap, cfg)
     incumbents = {p["symbol"] for p in snap["positions"]}
+    original_signature = signature(snap) if operating_efficiency else None
     previous = None
     recovery_orders = None
     if recover_from:
@@ -1057,6 +1060,10 @@ def prepare(store, job, progress, broker):
         raise ResearchError("Paper preparation requires captured actual Alpaca prices.")
     if max(b.session for rows in ds.bars.values() for b in rows) != latest:
         raise ResearchError("Data is not current through the latest completed session.")
+    prices = {
+        s: rows[-1].close if rows and rows[-1].session == latest else None
+        for s, rows in ds.bars.items()
+    }
     if index and (catch_up or recipe.get("frequency") == "weekly"):
         audit = ds.metadata.get("membership") or {}
         captured_current = audit.get("current", audit)
@@ -1144,8 +1151,23 @@ def prepare(store, job, progress, broker):
         policy = policy_from(cfg["policy"])
         model = weekly_model(signal_data, recipe)
         if model is not None:
+            options = {}
+            if operating_efficiency:
+                reference_equity = decimal(snap["equity"])
+                if reference_equity <= ZERO or any(
+                    not prices.get(s) for s in incumbents
+                ):
+                    raise ResearchError(
+                        "Positive paper equity and current closing prices for all holdings are required to prepare this review."
+                    )
+                options["current_weights"] = {
+                    p["symbol"]: decimal(p["qty"])
+                    * prices[p["symbol"]]
+                    / reference_equity
+                    for p in snap["positions"]
+                }
             ranked, excluded, targets, notes, factor_audit = model.decision(
-                decision, policy, incumbents
+                decision, policy, incumbents, **options
             )
             notes.append(
                 "The weekly model uses reconciled paper holdings as incumbents."
@@ -1178,6 +1200,10 @@ def prepare(store, job, progress, broker):
     if model is not None and incumbents != {p["symbol"] for p in snap["positions"]}:
         raise ResearchError(
             "Paper holdings changed during signal preparation. Prepare a fresh review."
+        )
+    if operating_efficiency and signature(snap) != original_signature:
+        raise ResearchError(
+            "Paper positions or cash changed during signal preparation. Prepare a fresh review."
         )
     if catch_up and month_end_used(
         saved_plans, orders(store), snap["account_key"], decision
@@ -1264,11 +1290,15 @@ def prepare(store, job, progress, broker):
         raise ResearchError(
             "The remaining verified, tradable targets are empty. Resolve the excluded symbols before preparing a rebalance."
         )
+    if operating_efficiency and not previous and not targets:
+        factors = factor_audit.get("factors", {})
+        if factor_audit.get("members", 0) > factor_audit.get("assessed", 0) or any(
+            counts["unavailable"] for counts in factors.values()
+        ):
+            raise ResearchError(
+                "Operating Efficiency found no verified targets and required inputs are unavailable. Refresh market and SEC data and review coverage before preparing a rebalance."
+            )
     excluded.extend(preparation_exclusions)
-    prices = {
-        s: next((b.close for b in reversed(rows) if b.session == latest), None)
-        for s, rows in ds.bars.items()
-    }
     changes = []
     for symbol in sorted(set(held) | set(targets)):
         if recovery_orders is not None and symbol not in recovery_orders:
@@ -1277,11 +1307,17 @@ def prepare(store, job, progress, broker):
         if price is None:
             raise ResearchError(f"{symbol}: the latest closing price is unavailable.")
         weight = targets.get(symbol, ZERO)
+        current = held.get(symbol, ZERO)
+        if (
+            operating_efficiency
+            and weight > ZERO
+            and abs(weight - current * price / equity) < decimal("0.000000001")
+        ):
+            continue
         # A small sizing cushion protects target caps and cash against fees.
         target_qty = (equity * weight * decimal(".999") / price).quantize(
             SHARE, rounding=ROUND_DOWN
         )
-        current = held.get(symbol, ZERO)
         delta = target_qty - current
         if abs(delta) * price < ONE:
             continue

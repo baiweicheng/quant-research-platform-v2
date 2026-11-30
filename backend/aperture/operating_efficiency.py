@@ -1,7 +1,8 @@
 """Weekly operating efficiency and quiet accumulation with volatility-budgeted sizing."""
 
 from collections import Counter
-from decimal import Decimal
+from collections.abc import Mapping
+from decimal import ROUND_DOWN, Decimal
 
 import numpy as np
 
@@ -13,6 +14,7 @@ from .earnings_tracker import (
 )
 from .portfolio import target_weights
 from .sectors import sectors_on
+from .signals import percentile_ranks
 
 STRATEGY_ID = "operating_efficiency_volatility"
 LIQUID_POOL = 70
@@ -21,14 +23,15 @@ TECHNICAL_WEIGHT = 0.40
 RISK_AVERSION = 2
 INCUMBENT_ADVANTAGE = 0.04
 MAX_PER_SECTOR = 5
+MAX_POSITIONS = 25
 VOL_FLOOR = 1e-4
 BENCHMARK_BETA = 0.98
-DOLLAR_SCALE = 1e9
-VOL_ANCHOR = 0.015
+REBALANCE_BAND = Decimal("0.0025")
+WEIGHT_UNIT = Decimal("0.000000001")
 
 
 def _operating_metrics(report):
-    """Return (noat, cash_to_assets, revenue_growth) or None if SEC inputs are missing."""
+    """Return asset turnover, cash intensity, and comparable revenue growth."""
     assets, cash, rev, prev_rev = (
         report.assets,
         report.cash,
@@ -51,17 +54,26 @@ def _operating_metrics(report):
     days_span = (report.end - report.start).days + 1
     if days_span <= 0:
         return None
-    op_assets = max(assets - cash, 0.10 * assets)
     rev_ann = rev * 365.0 / days_span
-    noat = rev_ann / op_assets
+    turnover = rev_ann / assets
     cash_to_assets = cash / assets
     rev_growth = (rev - prev_rev) / max(rev, prev_rev)
-    return noat, cash_to_assets, rev_growth
+    return turnover, cash_to_assets, rev_growth
 
 
 def _rank_array(symbols, values):
     ranks = ordinal_percentiles(dict(zip(symbols, values)))
     return np.array([ranks[s] for s in symbols], dtype=np.float64)
+
+
+def _sector_ranks(values, sectors):
+    ranks = np.empty_like(values)
+    for sector in sorted(set(sectors)):
+        peers = np.flatnonzero(sectors == sector)
+        for column in range(values.shape[1]):
+            sector_ranks = percentile_ranks(dict(zip(peers, values[peers, column])))
+            ranks[peers, column] = [sector_ranks[i] for i in peers]
+    return ranks.mean(axis=1)
 
 
 def _select_diversified(residual, forecast, sectors, issuers, incumbents, positions):
@@ -84,6 +96,55 @@ def _select_diversified(residual, forecast, sectors, issuers, incumbents, positi
         if counts[sectors[best]] >= MAX_PER_SECTOR:
             allowed &= sectors != sectors[best]
     return selected
+
+
+def _risk_budget(targets, current_weights, returns, market, labels, policy):
+    """Budget estimated portfolio risk and retain small feasible close-weight differences."""
+    symbols = list(targets)
+    if not symbols:
+        return targets, None
+    returns, market = np.expm1(returns), np.expm1(market)
+    spy_vol = float(market.std())
+
+    def daily_vol(weights):
+        return float((returns @ np.array([float(w) for w in weights])).std())
+
+    weights = list(targets.values())
+    initial_vol = daily_vol(weights)
+    if initial_vol > spy_vol:
+        scale = Decimal(str(spy_vol / initial_vol))
+        weights = [
+            (weight * scale).quantize(WEIGHT_UNIT, rounding=ROUND_DOWN)
+            for weight in weights
+        ]
+    retained = 0
+    for i, symbol in enumerate(symbols):
+        old = current_weights.get(symbol, Decimal(0)).quantize(
+            WEIGHT_UNIT, rounding=ROUND_DOWN
+        )
+        change = old - weights[i]
+        if not (0 < old <= policy.max_weight and 0 < abs(change) <= REBALANCE_BAND):
+            continue
+        if sum(weights) + change > 1 - policy.cash_reserve:
+            continue
+        if (
+            sum(weight for weight, label in zip(weights, labels) if label == labels[i])
+            + change
+            > policy.sector_cap
+        ):
+            continue
+        candidate = weights.copy()
+        candidate[i] = old
+        if daily_vol(candidate) <= spy_vol:
+            weights = candidate
+            retained += 1
+    annualize = 252**0.5
+    return {s: w for s, w in zip(symbols, weights) if w > 0}, {
+        "estimated_volatility": daily_vol(weights) * annualize,
+        "unscaled_volatility": initial_vol * annualize,
+        "spy_volatility": spy_vol * annualize,
+        "retained_weights": retained,
+    }
 
 
 class OperatingEfficiencyVolatility(WeeklyIncomeResearch):
@@ -116,10 +177,8 @@ class OperatingEfficiencyVolatility(WeeklyIncomeResearch):
                         )
                 prev = bar
 
-    def decision(self, day, policy, incumbents=()):
+    def decision(self, day, policy, incumbents=(), *, current_weights=None):
         filings, excluded, audit = self._candidates(day)
-        if not filings:
-            return [], excluded, {}, [], audit
 
         usable = []
         unavailable = 0
@@ -178,7 +237,7 @@ class OperatingEfficiencyVolatility(WeeklyIncomeResearch):
 
         stocks = self.returns[end - 252 : end, pool_js]
         market = self.returns[end - 252 : end, self.index["SPY"]]
-        residual_126 = stocks[-126:] - market[-126:, None] / BENCHMARK_BETA
+        residual_126 = stocks[-126:] - BENCHMARK_BETA * market[-126:, None]
 
         vol_63 = np.maximum(stocks[-63:].std(axis=0), VOL_FLOOR)
         vol_252 = np.maximum(stocks.std(axis=0), VOL_FLOOR)
@@ -194,15 +253,9 @@ class OperatingEfficiencyVolatility(WeeklyIncomeResearch):
         )
         intra_over = intra_63 - over_63
 
-        noat_arr = np.array([row[3][0] for row in pool], dtype=np.float64)
-        cash_arr = np.array([row[3][1] for row in pool], dtype=np.float64)
-        revg_arr = np.array([row[3][2] for row in pool], dtype=np.float64)
-
-        fund3 = (
-            _rank_array(pool_symbols, noat_arr)
-            + _rank_array(pool_symbols, cash_arr)
-            + _rank_array(pool_symbols, revg_arr)
-        ) / 3.0
+        sectors_as_of = sectors_on(self.dataset, day)
+        labels = np.array([sectors_as_of.get(s, "Unknown") for s in pool_symbols])
+        fund3 = _sector_ranks(np.array([row[3] for row in pool]), labels)
         tech3 = (
             _rank_array(pool_symbols, vol_comp)
             + _rank_array(pool_symbols, ker_63)
@@ -211,8 +264,6 @@ class OperatingEfficiencyVolatility(WeeklyIncomeResearch):
         composite = FUNDAMENTAL_WEIGHT * fund3 + TECHNICAL_WEIGHT * tech3
         forecast = 0.25 * (composite - 0.5)
 
-        sectors_as_of = sectors_on(self.dataset, day)
-        labels = np.array([sectors_as_of.get(s, "Unknown") for s in pool_symbols])
         issuers = np.array([row[1] for row in pool])
         held = np.isin(pool_symbols, list(incumbents))
         chosen = _select_diversified(
@@ -221,13 +272,13 @@ class OperatingEfficiencyVolatility(WeeklyIncomeResearch):
             labels,
             issuers,
             held,
-            policy.positions,
+            min(policy.positions, MAX_POSITIONS),
         )
 
         ranked = []
         weights = {}
         for k in chosen:
-            symbol, cik, report, (noat, cash_a, rev_g) = pool[k]
+            symbol, cik, report, (turnover, cash_a, rev_g) = pool[k]
             ranked.append(
                 RankedStock(
                     symbol,
@@ -239,7 +290,8 @@ class OperatingEfficiencyVolatility(WeeklyIncomeResearch):
                         "cash": str(report.cash),
                         "revenue": str(report.revenue),
                         "prior_revenue": str(report.prior_revenue),
-                        "net_operating_asset_turnover": float(noat),
+                        "revenue_concept": report.revenue_concept,
+                        "asset_turnover": float(turnover),
                         "cash_to_assets": float(cash_a),
                         "revenue_growth": float(rev_g),
                         "volatility_compression": float(vol_comp[k]),
@@ -254,13 +306,30 @@ class OperatingEfficiencyVolatility(WeeklyIncomeResearch):
                 )
             )
             scale = (
-                ((dv_pool[k] / DOLLAR_SCALE) ** 0.30)
+                ((dv_pool[k] / 1e9) ** 0.30)
                 * (1.0 + 0.5 * float(fund3[k]))
-                / ((vol_63[k] / VOL_ANCHOR) ** 0.25)
+                / ((vol_63[k] / 0.015) ** 0.25)
             )
             weights[symbol] = Decimal(str(float(scale)))
 
         targets, notes = target_weights(ranked, policy, weight_scales=weights)
+        if current_weights is None:
+            current_weights = incumbents if isinstance(incumbents, Mapping) else {}
+        target_indices = [pool_symbols.index(symbol) for symbol in targets]
+        targets, risk = _risk_budget(
+            targets,
+            current_weights,
+            stocks[-63:, target_indices],
+            market[-63:],
+            labels[target_indices],
+            policy,
+        )
+        if risk is not None:
+            audit["volatility_budget"] = risk
+            if risk["unscaled_volatility"] > risk["spy_volatility"]:
+                notes.append(
+                    "Target stock exposure was reduced to the trailing SPY volatility budget."
+                )
         excluded.extend(
             {
                 "symbol": sym,

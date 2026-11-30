@@ -2,8 +2,10 @@ from dataclasses import replace
 from datetime import date, timedelta
 from decimal import Decimal
 
+import numpy as np
 import pytest
 from aperture import backtest, calendar, periodic_income
+from aperture import operating_efficiency as oe
 from aperture.domain import (
     Bar,
     Dataset,
@@ -17,6 +19,8 @@ from aperture.operating_efficiency import (
     STRATEGY_ID,
     OperatingEfficiencyVolatility,
     _operating_metrics,
+    _risk_budget,
+    _sector_ranks,
 )
 
 
@@ -127,7 +131,7 @@ def test_normalize_extracts_balance_sheet_cash_and_revenue_synonyms():
                 "CashAndDueFromBanks": {
                     "units": {"USD": [dict(base, end="2017-03-31", val=150)]}
                 },
-                "InterestAndDividendIncomeOperating": {
+                "InterestIncomeExpenseNet": {
                     "units": {
                         "USD": [
                             dict(base, start="2017-01-01", end="2017-03-31", val=300),
@@ -153,8 +157,8 @@ def test_normalize_extracts_balance_sheet_cash_and_revenue_synonyms():
     assert report.prior_revenue == 340.0
     metrics = _operating_metrics(report)
     assert metrics is not None
-    noat, cash_a, rev_g = metrics
-    assert noat == pytest.approx((400.0 * 365.0 / 90.0) / 850.0)
+    turnover, cash_a, rev_g = metrics
+    assert turnover == pytest.approx((400.0 * 365.0 / 90.0) / 1000.0)
     assert cash_a == pytest.approx(0.15)
     assert rev_g == pytest.approx((400.0 - 340.0) / 400.0)
 
@@ -217,7 +221,80 @@ def test_normalize_extracts_goods_plus_services_and_rejects_future_dated_instant
     assert report.prior_revenue == 1250.0
 
 
-def test_operating_efficiency_respects_caps_multiclass_dedup_and_cutoff():
+def test_revenue_uses_the_same_total_concept_and_complete_fallbacks():
+    start, end = date(2019, 1, 1), date(2019, 9, 30)
+    prior_start, prior_end = start.replace(year=2018), end.replace(year=2018)
+    report = periodic_income.IncomeReport(
+        date(2019, 11, 5), "19-000232", "10-Q", end, start, prior_start, prior_end
+    )
+    net_tag = "RevenuesNetOfInterestExpense"
+    facts = {
+        (net_tag, start, end): {87296},
+        (net_tag, prior_start, prior_end): {82920},
+        ("OperatingLeasesIncomeStatementLeaseRevenue", prior_start, prior_end): {3316},
+        ("RevenueFromContractWithCustomerExcludingAssessedTax", start, end): {90000},
+    }
+    assert periodic_income._revenue_pair(report, facts) == (87296, 82920, net_tag)
+    del facts[net_tag, prior_start, prior_end]
+    assert periodic_income._revenue_pair(report, facts) == (None, None, None)
+    facts.update(
+        {
+            ("InterestIncomeExpenseNet", start, end): {43079},
+            ("InterestIncomeExpenseNet", prior_start, prior_end): {40705},
+            ("NoninterestIncome", start, end): {44217},
+        }
+    )
+    assert periodic_income._revenue_pair(report, facts) == (None, None, None)
+    facts["NoninterestIncome", prior_start, prior_end] = {42215}
+    assert periodic_income._revenue_pair(report, facts) == (
+        87296,
+        82920,
+        "InterestIncomeExpenseNet + NoninterestIncome",
+    )
+    assert periodic_income._revenue_pair(
+        report,
+        {
+            ("Revenues", start, end): {11143},
+            ("Revenues", prior_start, prior_end): {9185},
+            ("RevenueFromContractWithCustomerExcludingAssessedTax", start, end): {
+                16053
+            },
+        },
+    ) == (11143, 9185, "Revenues")
+
+
+def test_sector_ranks_and_portfolio_volatility_budget():
+    assert _sector_ranks(
+        np.array([[10.0], [12.0], [0.1]]), np.array(["A", "A", "B"])
+    ).tolist() == [0.0, 1.0, 0.5]
+    spy = np.array([-0.01, 0.01] * 31 + [0])
+    stocks = np.column_stack((spy * 20, spy * 20))
+    starts = {"A": Decimal(".05"), "B": Decimal(".05")}
+    targets, audit = _risk_budget(
+        starts,
+        {"A": Decimal(".024")},
+        np.log1p(stocks),
+        np.log1p(spy),
+        ["X", "Y"],
+        backtest_policy("higher"),
+    )
+    assert targets["A"] == Decimal(".024")
+    assert targets["B"] == pytest.approx(Decimal(".025"), abs=Decimal(".000000001"))
+    assert audit["retained_weights"] == 1
+    assert audit["estimated_volatility"] <= audit["spy_volatility"]
+    assert audit["unscaled_volatility"] > audit["spy_volatility"]
+    _, audit = _risk_budget(
+        starts,
+        {"A": Decimal(".026")},
+        np.log1p(stocks),
+        np.log1p(spy),
+        ["X", "Y"],
+        backtest_policy("higher"),
+    )
+    assert audit["retained_weights"] == 0
+
+
+def test_operating_efficiency_respects_caps_multiclass_dedup_and_cutoff(monkeypatch):
     days = calendar.sessions(date(2016, 1, 4), date(2017, 3, 10))
     decision = days[-3]
     # 75 symbols, two share classes share CIK 0000000001 and only S00/S01 share sectors within MAX_PER_SECTOR
@@ -230,10 +307,23 @@ def test_operating_efficiency_respects_caps_multiclass_dedup_and_cutoff():
     ds = _synthetic_dataset(symbols, days, sectors=sectors, ciks=ciks)
     model = OperatingEfficiencyVolatility(ds)
     policy = backtest_policy("higher")
+    original = oe._select_diversified
+
+    def verify_beta(residual, *args):
+        end = model.dates[decision] + 1
+        spy = model.returns[end - 126 : end, model.index["SPY"]]
+        source = model.returns[end - 126 : end] - 0.98 * spy[:, None]
+        assert all(
+            np.any(np.all(np.isclose(source, r[:, None]), axis=0)) for r in residual.T
+        )
+        return original(residual, *args)
+
+    monkeypatch.setattr(oe, "_select_diversified", verify_beta)
 
     ranked, _excluded, targets, _, audit = model.decision(decision, policy)
     assert len(targets) == policy.positions
     assert len(ranked) == policy.positions
+    assert len(model.decision(decision, replace(policy, positions=40))[0]) == 25
     assert "SPY" not in targets
     assert not ({"S00", "S01"} <= set(targets))
     assert max(targets.values()) <= policy.max_weight
@@ -248,7 +338,7 @@ def test_operating_efficiency_respects_caps_multiclass_dedup_and_cutoff():
     }
     comp = ranked[0].components
     for key in (
-        "net_operating_asset_turnover",
+        "asset_turnover",
         "cash_to_assets",
         "revenue_growth",
         "volatility_compression",
