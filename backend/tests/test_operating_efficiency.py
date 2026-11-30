@@ -20,7 +20,6 @@ from aperture.operating_efficiency import (
     OperatingEfficiencyVolatility,
     _operating_metrics,
     _retain_small_weights,
-    _sector_ranks,
 )
 
 
@@ -263,10 +262,32 @@ def test_revenue_uses_the_same_total_concept_and_complete_fallbacks():
     ) == (11143, 9185, "Revenues")
 
 
-def test_sector_ranks_and_rebalance_band():
-    assert _sector_ranks(
-        np.array([[10.0], [12.0], [0.1]]), np.array(["A", "A", "B"])
-    ).tolist() == [0.0, 1.0, 0.5]
+def test_fundamental_scores_rank_across_sectors():
+    days = calendar.sessions(date(2016, 1, 4), date(2017, 3, 10))
+    symbols = ["A", "B", "C"]
+    dataset = _synthetic_dataset(
+        symbols, days, sectors={"A": "Sector 1", "B": "Sector 1", "C": "Sector 2"}
+    )
+    reports = {
+        f"{i:010d}": [
+            replace(
+                dataset.periodic_income[f"{i:010d}"][0],
+                cash=cash,
+                revenue=revenue,
+                prior_revenue=100.0,
+            )
+        ]
+        for i, (cash, revenue) in enumerate(
+            [(300.0, 300.0), (200.0, 200.0), (100.0, 100.0)], start=1
+        )
+    }
+    model = OperatingEfficiencyVolatility(replace(dataset, periodic_income=reports))
+    ranked, _, _, _, _ = model.decision(days[-3], backtest_policy("higher"))
+    scores = {stock.symbol: stock.components["fundamental_pillar"] for stock in ranked}
+    assert scores == pytest.approx({"A": 1.0, "B": 2 / 3, "C": 1 / 3})
+
+
+def test_rebalance_band():
     starts = {
         "A": Decimal(".048"),
         "B": Decimal(".002"),

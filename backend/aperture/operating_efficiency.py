@@ -14,7 +14,6 @@ from .earnings_tracker import (
 )
 from .portfolio import target_weights
 from .sectors import sectors_on
-from .signals import percentile_ranks
 
 STRATEGY_ID = "operating_efficiency_volatility"
 LIQUID_POOL = 70
@@ -64,16 +63,6 @@ def _operating_metrics(report):
 def _rank_array(symbols, values):
     ranks = ordinal_percentiles(dict(zip(symbols, values)))
     return np.array([ranks[s] for s in symbols], dtype=np.float64)
-
-
-def _sector_ranks(values, sectors):
-    ranks = np.empty_like(values)
-    for sector in sorted(set(sectors)):
-        peers = np.flatnonzero(sectors == sector)
-        for column in range(values.shape[1]):
-            sector_ranks = percentile_ranks(dict(zip(peers, values[peers, column])))
-            ranks[peers, column] = [sector_ranks[i] for i in peers]
-    return ranks.mean(axis=1)
 
 
 def _select_diversified(residual, forecast, sectors, issuers, incumbents, positions):
@@ -229,7 +218,12 @@ class OperatingEfficiencyVolatility(WeeklyIncomeResearch):
 
         sectors_as_of = sectors_on(self.dataset, day)
         labels = np.array([sectors_as_of.get(s, "Unknown") for s in pool_symbols])
-        fund3 = _sector_ranks(np.array([row[3] for row in pool]), labels)
+        turnover, cash_intensity, revenue_growth = np.array([row[3] for row in pool]).T
+        fund3 = (
+            _rank_array(pool_symbols, turnover)
+            + _rank_array(pool_symbols, cash_intensity)
+            + _rank_array(pool_symbols, revenue_growth)
+        ) / 3.0
         tech3 = (
             _rank_array(pool_symbols, vol_comp)
             + _rank_array(pool_symbols, ker_63)

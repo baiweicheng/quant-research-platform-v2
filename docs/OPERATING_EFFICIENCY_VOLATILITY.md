@@ -1,8 +1,8 @@
 # Operating Efficiency and Volatility Budgeting
 
-Version 1.2.0 of `operating_efficiency_volatility` is available for Research backtests, allocation reviews and Paper Settings. It decides after each exchange week's final close and uses the next regular open for execution. A backtest also decides after the first requested session closes.
+Version 1.3.0 of `operating_efficiency_volatility` is available for Research backtests, allocation reviews and Paper Settings. It decides after each exchange week's final close and uses the next regular open for execution. A backtest also decides after the first requested session closes.
 
-Paper preparation uses reconciled holdings. When required inputs are unavailable and there are no usable targets, preparation stops before building orders. A verified decision that all issuers fail the profitability screen can still target cash. Version 1.2.0 requires its own explicit paper approval after saving settings. [Paper approvals and preparation](PAPER_TRADING.md#approvals-and-rebalance-timing)
+Paper preparation uses reconciled holdings. When required inputs are unavailable and there are no usable targets, preparation stops before building orders. A verified decision that all issuers fail the profitability screen can still target cash. Version 1.3.0 requires its own explicit paper approval after saving settings. [Paper approvals and preparation](PAPER_TRADING.md#approvals-and-rebalance-timing)
 
 ## Eligibility and signals
 
@@ -12,7 +12,7 @@ Revenue must use the same reporting definition, accession and comparable period 
 
 The model selects the top 70 issuers by 63-session median daily dollar volume, using the most liquid eligible share class per issuer. The composite combines two sets of equal-weighted ranks.
 
-- **Fundamentals, 60%.** Within-sector ranks of annualized revenue divided by fiscal-end total assets, cash divided by total assets, and symmetric year-over-year revenue growth. Symmetric growth divides the current-minus-prior difference by the larger revenue. A singleton sector receives a neutral rank. Asset turnover uses total assets so the separate cash signal captures cash intensity.
+- **Fundamentals, 60%.** Ranks across the 70-issuer pool of annualized revenue divided by fiscal-end total assets, cash divided by total assets, and symmetric year-over-year revenue growth. Symmetric growth divides the current-minus-prior difference by the larger revenue. Asset turnover uses total assets so the separate cash signal captures cash intensity.
 - **Technicals, 40%.** Ranks across the 70-issuer pool of negative 63-to-252-session volatility ratio, 63-session Kaufman efficiency and 63-session intraday minus dividend-adjusted overnight log returns. The Kaufman ratio measures how directional the path is in either direction.
 
 ## Selection and sizing
@@ -24,6 +24,10 @@ The model selects up to 25 stocks and five per sector using forecast `0.25 × (c
 A stock's 63-session volatility adjusts its relative position size. SPY continues to inform selection through the 126-session residuals. Portfolio exposure follows the position, sector and cash limits and can have higher realized volatility than SPY. The model preserves a retained stock's reference weight within 25 basis points of its target when it fits those limits. Backtests reference the decision close and size simulated fills at the next open. Paper uses reconciled quantities and the latest close. Price gaps and subsequent moves can change realized weights, costs and volatility.
 
 ## Historical comparisons
+
+The v1.3.0 Higher-cost, Strict-coverage backtest on snapshot `e4e8e404174a4b277f729c75` ran continuously from January 3, 2017 through November 27, 2026. It returned **+503.69%** net versus **+273.74%** for SPY. Every decision records a sector for each selected stock. The annual sector counts group positive target positions by the calendar year of the decision.
+
+### Earlier versions
 
 The replays use the same saved S&P 500 snapshot `e4e8e404174a4b277f729c75`, $100,000 starting capital, Higher costs, Strict coverage and ex-date dividends. The 2024–2026 dates had already been evaluated on earlier versions.
 
