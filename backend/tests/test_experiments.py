@@ -384,3 +384,44 @@ def test_retire_unlocks_dates_without_deleting_evidence(experiment):
     assert protocol(store, p["id"])["fingerprint"] == p["fingerprint"]
     with pytest.raises(ResearchError, match="Further tuning"):
         enqueue(store, p["id"], "development")
+
+
+def test_backtest_api_rejects_current_membership_dataset_before_queuing(experiment):
+    store, ds, data = experiment
+    current_ds = replace(
+        ds,
+        id="paper-u",
+        name="Paper universe",
+        digest="paper-digest",
+        metadata={"membership": {"kind": "current", "mode": "sp500_current"}},
+    )
+    store.save_dataset(current_ds, b"paper", [])
+    with TestClient(create_app(store.path, None), headers=HEADER) as client:
+        for path, body in (
+            (
+                "/api/tasks/backtest",
+                {
+                    "dataset_id": "paper-u",
+                    "strategy_id": "momentum",
+                    "start": data["start"],
+                    "end": data["end"],
+                },
+            ),
+            (
+                "/api/tasks/backtests",
+                {
+                    "dataset_id": "paper-u",
+                    "strategy_ids": ["momentum", "liquidity_breadth"],
+                    "start": data["start"],
+                    "end": data["end"],
+                },
+            ),
+        ):
+            r = client.post(path, json=body)
+            assert r.status_code == 422
+            assert "current reviews only" in r.json()["detail"]
+        review = client.post(
+            "/api/tasks/review",
+            json={"dataset_id": "paper-u", "strategy_id": "momentum"},
+        )
+        assert review.status_code == 202

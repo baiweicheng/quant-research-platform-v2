@@ -28,6 +28,25 @@ export function snapshotFamily(dataset: Dataset) {
   ]);
 }
 
+export function isCurrentMembershipSnapshot(dataset: Dataset) {
+  const membership = dataset.metadata?.membership as
+    { kind?: string } | undefined;
+  return membership?.kind === "current";
+}
+
+export function isPaperSnapshot(dataset: Dataset) {
+  return (
+    snapshotName(dataset) === "Paper universe" ||
+    isCurrentMembershipSnapshot(dataset)
+  );
+}
+
+function snapshotPriority(dataset: Dataset) {
+  if (isPaperSnapshot(dataset)) return 2;
+  if (dataset.kind === "synthetic") return 1;
+  return 0;
+}
+
 export function snapshotGroups(datasets: Dataset[]) {
   const families = new Map<string, Dataset[]>();
   const internalPrices = new Set(
@@ -64,6 +83,7 @@ export function snapshotGroups(datasets: Dataset[]) {
     older.push(...family.filter((dataset) => dataset.id !== newest.id));
   }
   const byDate = (a: Dataset, b: Dataset) =>
+    snapshotPriority(a) - snapshotPriority(b) ||
     b.created_at.localeCompare(a.created_at);
   return { latest: latest.sort(byDate), older: older.sort(byDate) };
 }
@@ -76,6 +96,12 @@ export function researchSnapshots(datasets: Dataset[]) {
   return datasets.filter((d) => d.metadata?.bundle_role !== "prices");
 }
 
+export function backtestSnapshots(datasets: Dataset[]) {
+  return researchSnapshots(datasets).filter(
+    (d) => !isCurrentMembershipSnapshot(d),
+  );
+}
+
 export function SnapshotOptions({ datasets }: { datasets: Dataset[] }) {
   const { latest, older } = snapshotGroups(researchSnapshots(datasets));
   return (
@@ -84,7 +110,11 @@ export function SnapshotOptions({ datasets }: { datasets: Dataset[] }) {
         {latest.map((dataset) => (
           <option key={dataset.id} value={dataset.id}>
             {snapshotLabel(dataset)}
-            {dataset.kind === "synthetic" ? " · Practice" : ""}
+            {dataset.kind === "synthetic"
+              ? " · Practice"
+              : isPaperSnapshot(dataset)
+                ? " · Current / paper capture"
+                : ""}
           </option>
         ))}
       </optgroup>
@@ -93,10 +123,12 @@ export function SnapshotOptions({ datasets }: { datasets: Dataset[] }) {
           {older.map((dataset) => (
             <option key={dataset.id} value={dataset.id}>
               {snapshotLabel(dataset)}
-              {!dataset.metadata?.fundamentals &&
-              dataset.metadata?.provider === "alpaca"
-                ? " · Legacy prices only"
-                : ""}
+              {isPaperSnapshot(dataset)
+                ? " · Current / paper capture"
+                : !dataset.metadata?.fundamentals &&
+                    dataset.metadata?.provider === "alpaca"
+                  ? " · Legacy prices only"
+                  : ""}
             </option>
           ))}
         </optgroup>

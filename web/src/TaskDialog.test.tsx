@@ -149,3 +149,104 @@ it("retains a single strategy for an allocation review", async () => {
     "low_volatility",
   );
 });
+
+it("selects historical research data instead of newer Paper universe captures for 2017–2023 backtests", async () => {
+  const periodicStrategies = [
+    {
+      ...state.strategies[0],
+      id: "operating_efficiency_volatility",
+      name: "Operating Efficiency and Volatility Budgeting",
+      requires_periodic_income: true,
+    },
+    {
+      ...state.strategies[0],
+      id: "liquidity_volatility_rotation",
+      name: "Liquidity and Volatility Rotation",
+      requires_periodic_income: true,
+    },
+  ];
+  const sp500 = {
+    ...state.datasets[0],
+    id: "sp500",
+    name: "S&P 500",
+    start: "2016-01-04",
+    end: "2026-11-23",
+    created_at: "2026-11-24T17:07:16Z",
+    metadata: {
+      provider: "alpaca",
+      series_id: "hist",
+      membership: { kind: "combined" },
+      fundamentals: {
+        record_count: 1,
+        has_periodic_captures: true,
+        coverage: [],
+        availability: "Fixture",
+        retrieved_at: "2026-11-24T17:07:16Z",
+      },
+    },
+  };
+  const paperUniverse = {
+    ...state.datasets[0],
+    id: "paper-u",
+    name: "Paper universe",
+    start: "2024-11-18",
+    end: "2026-11-27",
+    created_at: "2026-11-28T01:03:23Z",
+    metadata: {
+      provider: "alpaca",
+      series_id: "paper",
+      membership: { kind: "current" },
+      fundamentals: {
+        record_count: 1,
+        has_periodic_captures: true,
+        coverage: [],
+        availability: "Fixture",
+        retrieved_at: "2026-11-28T01:03:23Z",
+      },
+    },
+  };
+  const { fetcher, queued } = setup({
+    ...state,
+    datasets: [paperUniverse, sp500],
+    strategies: periodicStrategies,
+  });
+  expect(screen.getByLabelText("Dataset")).toHaveValue("sp500");
+  expect(screen.getByLabelText("Start date")).toHaveAttribute(
+    "min",
+    "2016-01-04",
+  );
+  await userEvent.click(
+    screen.getByRole("checkbox", { name: "Liquidity and Volatility Rotation" }),
+  );
+  await userEvent.clear(screen.getByLabelText("Start date"));
+  await userEvent.type(screen.getByLabelText("Start date"), "2017-01-03");
+  await userEvent.clear(screen.getByLabelText("End date"));
+  await userEvent.type(screen.getByLabelText("End date"), "2023-12-29");
+  await userEvent.click(
+    screen.getByRole("button", { name: "Run 2 backtests" }),
+  );
+  await waitFor(() => expect(queued).toHaveBeenCalledOnce());
+  expect(JSON.parse(fetcher.mock.calls[0][1].body)).toMatchObject({
+    dataset_id: "sp500",
+    strategy_ids: [
+      "operating_efficiency_volatility",
+      "liquidity_volatility_rotation",
+    ],
+    start: "2017-01-03",
+    end: "2023-12-29",
+  });
+});
+
+it("explains when only current-only Paper universe captures exist in backtest setup", () => {
+  const onlyPaper = {
+    ...state.datasets[0],
+    id: "paper-u",
+    name: "Paper universe",
+    start: "2024-11-18",
+    end: "2026-11-27",
+    metadata: { membership: { kind: "current" } },
+  };
+  setup({ ...state, datasets: [onlyPaper] });
+  expect(screen.getByText(/Current-only S&P 500 captures/)).toBeVisible();
+  expect(screen.getByRole("button", { name: "Run backtest" })).toBeDisabled();
+});

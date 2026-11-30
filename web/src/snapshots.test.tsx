@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
 import {
+  backtestSnapshots,
   snapshotGroups,
   SnapshotOptions,
   reviewedActionCorrections,
@@ -269,4 +270,50 @@ it("does not report a reviewed bank failure or multi-security conversion as miss
     }),
   );
   expect(gaps).toEqual(["UNKNOWN"]);
+});
+
+it("prefers historical research snapshots over newer Paper universe captures and omits current-only captures from backtests", () => {
+  const sp500 = {
+    ...snapshot(24),
+    id: "sp500",
+    name: "S&P 500",
+    start: "2016-01-04",
+    end: "2026-11-23",
+    created_at: "2026-11-24T17:07:16Z",
+    metadata: {
+      provider: "alpaca",
+      series_id: "index-history",
+      membership: { kind: "combined", mode: "sp500" },
+      fundamentals: {
+        record_count: 1,
+        coverage: [],
+        availability: "Fixture",
+        retrieved_at: "2026-11-24T17:07:16Z",
+      },
+    },
+  } as Dataset;
+  const paperCapture = {
+    ...snapshot(28),
+    id: "paper-capture",
+    name: "Paper universe",
+    start: "2024-11-18",
+    end: "2026-11-27",
+    created_at: "2026-11-28T01:03:23Z",
+    metadata: {
+      provider: "alpaca",
+      series_id: "paper-series",
+      membership: { kind: "current", mode: "sp500_current" },
+      fundamentals: {
+        record_count: 1,
+        coverage: [],
+        availability: "Fixture",
+        retrieved_at: "2026-11-28T01:03:23Z",
+      },
+    },
+  } as Dataset;
+  const groups = snapshotGroups([paperCapture, sp500]);
+  expect(groups.latest.map((d) => d.id)).toEqual(["sp500", "paper-capture"]);
+  expect(backtestSnapshots([paperCapture, sp500]).map((d) => d.id)).toEqual([
+    "sp500",
+  ]);
 });

@@ -653,6 +653,10 @@ def create_app(
 
             raise ResearchError(MISSING)
         if kind == "backtest":
+            if (summary.get("metadata", {}).get("membership") or {}).get("kind") == "current":
+                raise ResearchError(
+                    "Current S&P 500 membership captures are for current reviews only. Choose an S&P 500 historical snapshot for historical backtests."
+                )
             if (
                 payload.start is None
                 or payload.end is None

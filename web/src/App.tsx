@@ -29,6 +29,7 @@ import DatasetUpdates from "./DatasetUpdates";
 import SectorCoverage from "./Sectors";
 import HistoricalIssuers from "./HistoricalIssuers";
 import {
+  isPaperSnapshot,
   snapshotGroups,
   snapshotName,
   aliasActionGaps,
@@ -413,6 +414,9 @@ function DataPage({ state }: { state: State }) {
                     <div>
                       <div className="inline">
                         <h2>{snapshotName(dataset)}</h2>
+                        {isPaperSnapshot(dataset) && (
+                          <Badge>Current / paper capture</Badge>
+                        )}
                         {snapshots.older.some(
                           (old) => old.id === dataset.id,
                         ) && <Badge>Older snapshot</Badge>}

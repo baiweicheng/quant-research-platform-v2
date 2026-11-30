@@ -3,9 +3,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, download, percent, points } from "./api";
 import { Badge, Notice } from "./components";
 import {
+  backtestSnapshots,
   snapshotGroups,
   SnapshotOptions,
-  researchSnapshots,
 } from "./snapshots";
 import { afterWarmup, ResearchCoverageChoice } from "./dialogs";
 import { RunDetail } from "./Research";
@@ -65,12 +65,13 @@ export default function Validation({ state }: { state: State }) {
     queryFn: () => api<Registry>("/research/protocols"),
     refetchInterval: 2500,
   });
+  const selectable = backtestSnapshots(state.datasets);
   const [requestedDataset, setDataset] = useState(
-    snapshotGroups(researchSnapshots(state.datasets)).latest[0]?.id ?? "",
+    snapshotGroups(selectable).latest[0]?.id ?? "",
   );
-  const datasetId = state.datasets.some((d) => d.id === requestedDataset)
+  const datasetId = selectable.some((d) => d.id === requestedDataset)
     ? requestedDataset
-    : (snapshotGroups(researchSnapshots(state.datasets)).latest[0]?.id ?? "");
+    : (snapshotGroups(selectable).latest[0]?.id ?? "");
   const ds = state.datasets.find((d) => d.id === datasetId);
   const [selected, setSelected] = useState("");
   const [trialId, setTrial] = useState("");
@@ -176,7 +177,7 @@ export default function Validation({ state }: { state: State }) {
                   <option value="" disabled>
                     Choose saved data
                   </option>
-                  <SnapshotOptions datasets={state.datasets} />
+                  <SnapshotOptions datasets={selectable} />
                 </select>
               </label>
               <label>
