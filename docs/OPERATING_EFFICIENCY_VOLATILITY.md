@@ -1,8 +1,8 @@
 # Operating Efficiency and Volatility Budgeting
 
-Version 1.1.0 of `operating_efficiency_volatility` is available for Research backtests, allocation reviews and Paper Settings. It decides after each exchange week's final close and uses the next regular open for execution. A backtest also decides after the first requested session closes.
+Version 1.2.0 of `operating_efficiency_volatility` is available for Research backtests, allocation reviews and Paper Settings. It decides after each exchange week's final close and uses the next regular open for execution. A backtest also decides after the first requested session closes.
 
-Paper preparation uses reconciled holdings. When required inputs are unavailable and there are no usable targets, preparation stops before building orders. A verified decision that all issuers fail the profitability screen can still target cash. Version 1.1.0 requires its own explicit paper approval after saving settings. [Paper approvals and preparation](PAPER_TRADING.md#approvals-and-rebalance-timing)
+Paper preparation uses reconciled holdings. When required inputs are unavailable and there are no usable targets, preparation stops before building orders. A verified decision that all issuers fail the profitability screen can still target cash. Version 1.2.0 requires its own explicit paper approval after saving settings. [Paper approvals and preparation](PAPER_TRADING.md#approvals-and-rebalance-timing)
 
 ## Eligibility and signals
 
@@ -21,32 +21,32 @@ The model selects up to 25 stocks and five per sector using forecast `0.25 × (c
 
 `(63-session median dollar volume / $1B)^0.30 × (1 + 0.5 × fundamental rank) / (63-session stock volatility / 0.015)^0.25`
 
-After sizing, the model estimates portfolio volatility from the 63 daily portfolio returns implied by the target weights and constituent total returns. If the estimate exceeds SPY's over the same window, it scales down the weights together and holds the difference in cash. It preserves a retained stock's reference weight within 25 basis points of the target when doing so fits the position, sector, cash and volatility limits. Backtests reference the decision close and size simulated fills at the next open. Paper uses reconciled quantities and the latest close. Price gaps and subsequent moves can change realized weights, costs and volatility.
+A stock's 63-session volatility adjusts its relative position size. SPY continues to inform selection through the 126-session residuals. Portfolio exposure follows the position, sector and cash limits and can have higher realized volatility than SPY. The model preserves a retained stock's reference weight within 25 basis points of its target when it fits those limits. Backtests reference the decision close and size simulated fills at the next open. Paper uses reconciled quantities and the latest close. Price gaps and subsequent moves can change realized weights, costs and volatility.
 
 ## Historical comparisons
 
-Both comparisons use the same saved S&P 500 snapshot `e4e8e404174a4b277f729c75`, $100,000 starting capital, Higher costs, Strict coverage and ex-date dividends. The later dates had already been evaluated on 1.0.0. The 1.1.0 replay measures the revision on those dates.
+The replays use the same saved S&P 500 snapshot `e4e8e404174a4b277f729c75`, $100,000 starting capital, Higher costs, Strict coverage and ex-date dividends. The 2024–2026 dates had already been evaluated on earlier versions.
 
-| Window | v1.0.0 net return | v1.1.0 net return | SPY net return | v1.1.0 annualized volatility | SPY annualized volatility |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| 2017–2023 | +256.43% | +202.13% | +136.18% | 18.62% | 18.68% |
-| 2024–Nov 27, 2026 | +72.57% | +55.26% | +59.62% | 15.73% | 16.10% |
+| Window | v1.0.0 net return | v1.1.0 net return | v1.2.0 net return | SPY net return | v1.2.0 annualized volatility | SPY annualized volatility |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2017–2023 | +256.43% | +202.13% | +228.00% | +136.18% | 19.92% | 18.68% |
+| 2024–Nov 27, 2026 | +72.57% | +55.26% | +55.86% | +59.62% | 16.73% | 16.10% |
 
-| Calendar year | v1.1.0 net return | SPY net return | Lead |
+| Calendar year | v1.2.0 net return | SPY net return | Lead |
 | --- | ---: | ---: | ---: |
-| 2017 | +25.37% | +20.41% | +4.95 pp |
-| 2018 | -2.77% | -4.95% | +2.18 pp |
-| 2019 | +30.63% | +31.13% | -0.51 pp |
-| 2020 | +36.39% | +18.49% | +17.90 pp |
-| 2021 | +28.03% | +28.62% | -0.59 pp |
-| 2022 | -15.28% | -18.17% | +2.90 pp |
-| 2023 | +28.26% | +26.19% | +2.07 pp |
-| 2024 | +26.59% | +25.98% | +0.62 pp |
-| 2025 | +18.13% | +17.72% | +0.41 pp |
-| 2026 through Nov 27 | +3.82% | +7.64% | -3.82 pp |
+| 2017 | +30.11% | +20.41% | +9.69 pp |
+| 2018 | -2.89% | -4.95% | +2.06 pp |
+| 2019 | +34.31% | +31.13% | +3.18 pp |
+| 2020 | +35.57% | +18.49% | +17.08 pp |
+| 2021 | +32.66% | +28.62% | +4.05 pp |
+| 2022 | -17.50% | -18.17% | +0.67 pp |
+| 2023 | +30.26% | +26.19% | +4.07 pp |
+| 2024 | +27.50% | +25.98% | +1.53 pp |
+| 2025 | +17.32% | +17.72% | -0.40 pp |
+| 2026 through Nov 27 | +4.20% | +7.64% | -3.44 pp |
 
-Version 1.1.0 cleared the original development threshold of +2 percentage points above SPY in five of seven years. It lagged SPY cumulatively in the later window by 4.37 points. Average stock exposure was 88.39% in development and 90.77% in the later window. Estimated target volatility stayed within the SPY budget on all 517 modeled decisions.
+Version 1.2.0 cleared the original development threshold of +2 percentage points above SPY in six of seven years. The 2022 lead was 0.67 points. It lagged SPY cumulatively in the later window by 3.76 points. Average stock exposure was 96.81% in development and 96.75% in the later window.
 
-In the later window gross traded dollars per year were 4.59× average NAV, down from 4.81× in the saved v1.0.0 result. Turning off the 25-basis-point band in isolation raised the v1.1.0 estimate to 5.03× and modeled costs from $2,900 to $3,189. The band dampens changes at decision time. Next-open sizing can still create small fills.
+In the later window, gross traded dollars averaged 4.66× NAV annually with $2,956 in modeled costs. The 25-basis-point band dampens changes at decision time. Next-open sizing can still create small fills.
 
-Historical membership and some sector labels are retrospective. Filing coverage measures available inputs under the revenue rule. It does not establish that each tag choice matches the full original statement. [Research and execution assumptions](RESEARCH_CONTRACT.md)
+Historical membership and some sector labels are retrospective. Filing coverage measures available inputs under the revenue rule. [Research and execution assumptions](RESEARCH_CONTRACT.md)

@@ -343,6 +343,9 @@ export function SignalAudit({
   const marketLogReturn = decision.factor_coverage?.market_log_return_126;
   const marketTrendGap = decision.factor_coverage?.market_trend_gap_252;
   const volatilityBudget = decision.factor_coverage?.volatility_budget;
+  const retainedWeights =
+    decision.factor_coverage?.retained_weights ??
+    volatilityBudget?.retained_weights;
   const rebound = rotationMode === "rebound";
   const rotationExplanation =
     marketTrendGap === undefined
@@ -377,9 +380,7 @@ export function SignalAudit({
           {liquidityBreadth
             ? "Sector breadth is the share of qualifying stocks above their 200-session averages. Lower market breadth favors smaller SPY betas when sizing positions."
             : operatingEfficiency
-              ? volatilityBudget
-                ? "The strategy ranks fundamental signals within sectors and technical signals across the liquid pool."
-                : "The original recipe ranked operating asset turnover, cash/assets, revenue growth and technical signals across the liquid pool."
+              ? "Asset turnover, cash intensity, revenue growth and recent price behavior contribute to the weekly ranks."
               : liquidityVolatility
                 ? rotationExplanation
                 : marketCapture
@@ -419,9 +420,11 @@ export function SignalAudit({
             <p>
               Estimated annual volatility{" "}
               {percent(volatilityBudget.estimated_volatility)} · SPY budget{" "}
-              {percent(volatilityBudget.spy_volatility)} ·
-              {volatilityBudget.retained_weights} small weight changes avoided.
+              {percent(volatilityBudget.spy_volatility)}.
             </p>
+          )}
+          {retainedWeights !== undefined && (
+            <p>{retainedWeights} small weight changes avoided.</p>
           )}
           <p className="field-hint">
             Inputs assessed for {decision.factor_coverage.assessed} of{" "}

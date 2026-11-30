@@ -126,6 +126,7 @@ export type Decision = {
     assessed: number;
     market_log_return_126?: number;
     market_trend_gap_252?: number;
+    retained_weights?: number;
     volatility_budget?: {
       estimated_volatility: number;
       unscaled_volatility: number;

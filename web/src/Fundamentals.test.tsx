@@ -101,6 +101,7 @@ it("renders operating efficiency signals and filing details", () => {
             factor_coverage: {
               members: 2,
               assessed: 2,
+              retained_weights: 4,
               factors: {
                 periodic_net_income: {
                   positive: 2,
@@ -148,4 +149,6 @@ it("renders operating efficiency signals and filing details", () => {
   expect(screen.getByText(/63-session median dollar volume/)).toBeVisible();
   expect(screen.getByText(/NOAT 1\.42/)).toBeVisible();
   expect(screen.getByText(/KER63 0\.48/)).toBeVisible();
+  expect(screen.getByText("4 small weight changes avoided.")).toBeVisible();
+  expect(screen.queryByText(/SPY budget/)).not.toBeInTheDocument();
 });

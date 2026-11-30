@@ -19,7 +19,7 @@ from aperture.operating_efficiency import (
     STRATEGY_ID,
     OperatingEfficiencyVolatility,
     _operating_metrics,
-    _risk_budget,
+    _retain_small_weights,
     _sector_ranks,
 )
 
@@ -263,35 +263,36 @@ def test_revenue_uses_the_same_total_concept_and_complete_fallbacks():
     ) == (11143, 9185, "Revenues")
 
 
-def test_sector_ranks_and_portfolio_volatility_budget():
+def test_sector_ranks_and_rebalance_band():
     assert _sector_ranks(
         np.array([[10.0], [12.0], [0.1]]), np.array(["A", "A", "B"])
     ).tolist() == [0.0, 1.0, 0.5]
-    spy = np.array([-0.01, 0.01] * 31 + [0])
-    stocks = np.column_stack((spy * 20, spy * 20))
-    starts = {"A": Decimal(".05"), "B": Decimal(".05")}
-    targets, audit = _risk_budget(
-        starts,
-        {"A": Decimal(".024")},
-        np.log1p(stocks),
-        np.log1p(spy),
-        ["X", "Y"],
+    starts = {
+        "A": Decimal(".048"),
+        "B": Decimal(".002"),
+        "C": Decimal(".049"),
+        "D": Decimal(".001"),
+    }
+    close = {
+        "A": Decimal(".049"),
+        "B": Decimal(".001"),
+        "C": Decimal(".051"),
+        "D": Decimal(".003"),
+    }
+    labels = {"A": "X", "B": "X", "C": "Y", "D": "Z"}
+    policy = replace(
         backtest_policy("higher"),
+        cash_reserve=Decimal(".90"),
+        sector_cap=Decimal(".05"),
     )
-    assert targets["A"] == Decimal(".024")
-    assert targets["B"] == pytest.approx(Decimal(".025"), abs=Decimal(".000000001"))
-    assert audit["retained_weights"] == 1
-    assert audit["estimated_volatility"] <= audit["spy_volatility"]
-    assert audit["unscaled_volatility"] > audit["spy_volatility"]
-    _, audit = _risk_budget(
-        starts,
-        {"A": Decimal(".026")},
-        np.log1p(stocks),
-        np.log1p(spy),
-        ["X", "Y"],
-        backtest_policy("higher"),
+    targets, retained = _retain_small_weights(starts, close, labels, policy)
+    assert targets == {**starts, "B": Decimal(".001")}
+    assert retained == 1
+    targets, retained = _retain_small_weights(
+        starts, close, labels, replace(policy, cash_reserve=Decimal(".80"))
     )
-    assert audit["retained_weights"] == 0
+    assert targets == {**starts, "B": Decimal(".001"), "D": Decimal(".003")}
+    assert retained == 2
 
 
 def test_operating_efficiency_respects_caps_multiclass_dedup_and_cutoff(monkeypatch):
@@ -387,6 +388,20 @@ def test_operating_efficiency_respects_caps_multiclass_dedup_and_cutoff(monkeypa
         picked
         not in OperatingEfficiencyVolatility(today_ds).decision(decision, policy)[2]
     )
+
+
+def test_quiet_spy_does_not_scale_down_target_exposure():
+    days = calendar.sessions(date(2016, 1, 4), date(2017, 3, 10))
+    ds = _synthetic_dataset([f"S{i:02d}" for i in range(36)], days)
+    model = OperatingEfficiencyVolatility(ds)
+    model.returns[:, model.index["SPY"]] *= 0.001
+    policy = backtest_policy("higher")
+    _, _, targets, _, audit = model.decision(days[-3], policy)
+    assert sum(targets.values()) == pytest.approx(
+        Decimal(1) - policy.cash_reserve, abs=Decimal(".000000025")
+    )
+    assert "volatility_budget" not in audit
+    assert audit["retained_weights"] == 0
 
 
 def test_operating_efficiency_backtest_runs_and_supports_paper_selection():

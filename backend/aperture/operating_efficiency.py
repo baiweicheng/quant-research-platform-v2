@@ -98,53 +98,27 @@ def _select_diversified(residual, forecast, sectors, issuers, incumbents, positi
     return selected
 
 
-def _risk_budget(targets, current_weights, returns, market, labels, policy):
-    """Budget estimated portfolio risk and retain small feasible close-weight differences."""
-    symbols = list(targets)
-    if not symbols:
-        return targets, None
-    returns, market = np.expm1(returns), np.expm1(market)
-    spy_vol = float(market.std())
-
-    def daily_vol(weights):
-        return float((returns @ np.array([float(w) for w in weights])).std())
-
-    weights = list(targets.values())
-    initial_vol = daily_vol(weights)
-    if initial_vol > spy_vol:
-        scale = Decimal(str(spy_vol / initial_vol))
-        weights = [
-            (weight * scale).quantize(WEIGHT_UNIT, rounding=ROUND_DOWN)
-            for weight in weights
-        ]
+def _retain_small_weights(targets, current_weights, sectors, policy):
+    """Keep close weights within the band when they fit the allocation limits."""
+    weights = targets.copy()
     retained = 0
-    for i, symbol in enumerate(symbols):
+    for symbol, target in targets.items():
         old = current_weights.get(symbol, Decimal(0)).quantize(
             WEIGHT_UNIT, rounding=ROUND_DOWN
         )
-        change = old - weights[i]
+        change = old - target
         if not (0 < old <= policy.max_weight and 0 < abs(change) <= REBALANCE_BAND):
             continue
-        if sum(weights) + change > 1 - policy.cash_reserve:
+        if sum(weights.values()) + change > 1 - policy.cash_reserve:
             continue
         if (
-            sum(weight for weight, label in zip(weights, labels) if label == labels[i])
-            + change
+            sum(w for s, w in weights.items() if sectors[s] == sectors[symbol]) + change
             > policy.sector_cap
         ):
             continue
-        candidate = weights.copy()
-        candidate[i] = old
-        if daily_vol(candidate) <= spy_vol:
-            weights = candidate
-            retained += 1
-    annualize = 252**0.5
-    return {s: w for s, w in zip(symbols, weights) if w > 0}, {
-        "estimated_volatility": daily_vol(weights) * annualize,
-        "unscaled_volatility": initial_vol * annualize,
-        "spy_volatility": spy_vol * annualize,
-        "retained_weights": retained,
-    }
+        weights[symbol] = old
+        retained += 1
+    return weights, retained
 
 
 class OperatingEfficiencyVolatility(WeeklyIncomeResearch):
@@ -315,21 +289,12 @@ class OperatingEfficiencyVolatility(WeeklyIncomeResearch):
         targets, notes = target_weights(ranked, policy, weight_scales=weights)
         if current_weights is None:
             current_weights = incumbents if isinstance(incumbents, Mapping) else {}
-        target_indices = [pool_symbols.index(symbol) for symbol in targets]
-        targets, risk = _risk_budget(
+        targets, audit["retained_weights"] = _retain_small_weights(
             targets,
             current_weights,
-            stocks[-63:, target_indices],
-            market[-63:],
-            labels[target_indices],
+            {stock.symbol: stock.sector for stock in ranked},
             policy,
         )
-        if risk is not None:
-            audit["volatility_budget"] = risk
-            if risk["unscaled_volatility"] > risk["spy_volatility"]:
-                notes.append(
-                    "Target stock exposure was reduced to the trailing SPY volatility budget."
-                )
         excluded.extend(
             {
                 "symbol": sym,
