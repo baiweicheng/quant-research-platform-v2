@@ -87,3 +87,65 @@ it("separates factor availability from price coverage and negative inputs", () =
     screen.getByText(/Factor eligibility · 1 ranked stocks/),
   ).toBeVisible();
 });
+
+it("renders operating efficiency signals and filing details", () => {
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <SignalAudit
+        strategyId="operating_efficiency_volatility"
+        decisions={[
+          {
+            session: "2017-12-29",
+            execute_session: "2018-01-02",
+            eligible: 1,
+            factor_coverage: {
+              members: 2,
+              assessed: 2,
+              factors: {
+                periodic_net_income: {
+                  positive: 2,
+                  nonpositive: 0,
+                  unavailable: 0,
+                },
+                operating_efficiency: {
+                  positive: 1,
+                  nonpositive: 0,
+                  unavailable: 1,
+                },
+              },
+            },
+            signals: [
+              {
+                symbol: "MSFT",
+                score: 0.8125,
+                components: {
+                  form: "10-Q",
+                  filed: "2017-10-26",
+                  period_end: "2017-09-30",
+                  income: "6576000000",
+                  prior_income: "5667000000",
+                  median_dollar_volume: "520000000",
+                  net_operating_asset_turnover: 1.42,
+                  cash_to_assets: 0.56,
+                  revenue_growth: 0.12,
+                  kaufman_efficiency_ratio: 0.48,
+                  volatility_compression: -0.82,
+                  intraday_minus_overnight: 0.031,
+                },
+              },
+            ],
+            exclusions: [],
+          },
+        ]}
+      />
+    </QueryClientProvider>,
+  );
+  expect(
+    screen.getByText(
+      /Operating balance-sheet & revenue factors: 1 positive · 0 nonpositive · 1 unavailable/,
+    ),
+  ).toBeVisible();
+  expect(screen.getByText(/63-session median dollar volume/)).toBeVisible();
+  expect(screen.getByText(/NOAT 1\.42/)).toBeVisible();
+  expect(screen.getByText(/KER63 0\.48/)).toBeVisible();
+});

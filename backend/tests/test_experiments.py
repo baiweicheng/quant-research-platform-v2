@@ -92,6 +92,7 @@ def test_archived_strategy_is_unavailable_to_research_and_queued_jobs(
             "liquidity_breadth",
             "earnings_pullback_rotation",
             "liquidity_volatility_rotation",
+            "operating_efficiency_volatility",
         }
         registry = client.get("/api/research/protocols").json()
         if identifier in HIDDEN_STRATEGIES:

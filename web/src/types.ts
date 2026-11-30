@@ -78,6 +78,19 @@ export type Signal = {
     stock_return?: number;
     daytime_relative_log_return?: number;
     overnight_followthrough_log_return?: number;
+    assets?: string;
+    cash?: string;
+    revenue?: string;
+    prior_revenue?: string;
+    net_operating_asset_turnover?: number;
+    cash_to_assets?: number;
+    revenue_growth?: number;
+    volatility_compression?: number;
+    kaufman_efficiency_ratio?: number;
+    intraday_minus_overnight?: number;
+    fundamental_pillar?: number;
+    microstructure_pillar?: number;
+    volatility_63?: number;
     annual_income?: {
       cik: string;
       accession: string;

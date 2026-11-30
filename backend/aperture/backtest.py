@@ -23,6 +23,10 @@ from .liquidity_volatility import (
     STRATEGY_ID as LIQUIDITY_VOLATILITY,
     LiquidityVolatilityRotation,
 )
+from .operating_efficiency import (
+    STRATEGY_ID as OPERATING_EFFICIENCY,
+    OperatingEfficiencyVolatility,
+)
 from .market_capture import weekly_income_model
 from .membership import HISTORY_NOTE, eligible, validate_coverage
 from .metrics import calendar_year_returns, windows
@@ -38,6 +42,8 @@ def weekly_model(dataset, recipe):
         return LiquidityBreadth(dataset)
     if recipe["id"] == LIQUIDITY_VOLATILITY:
         return LiquidityVolatilityRotation(dataset)
+    if recipe["id"] == OPERATING_EFFICIENCY:
+        return OperatingEfficiencyVolatility(dataset)
     if recipe.get("requires_periodic_income"):
         return weekly_income_model(dataset, recipe["id"])
     return None

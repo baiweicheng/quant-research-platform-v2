@@ -18,6 +18,50 @@ PERIODIC_INCOME_TAGS = (
     *NET_INCOME_TAGS,
     "NetIncomeLossAvailableToCommonStockholdersBasic",
 )
+REVENUE_TAGS = (
+    "RevenueFromContractWithCustomerExcludingAssessedTax",
+    "RevenueFromContractWithCustomerIncludingAssessedTax",
+    "Revenues",
+    "SalesRevenueNet",
+    "RegulatedAndUnregulatedOperatingRevenue",
+    "RealEstateRevenueNet",
+    "OperatingLeasesIncomeStatementLeaseRevenue",
+    "RevenueFromContractWithCustomerProductAndServiceExcludingAssessedTax",
+    "RevenuesNetOfInterestExpense",
+)
+CASH_TAGS = (
+    "CashAndCashEquivalentsAtCarryingValue",
+    "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents",
+    "Cash",
+    "CashAndCashEquivalentsAtCarryingValueIncludingDiscontinuedOperations",
+    "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalentsIncludingDisposalGroupAndDiscontinuedOperations",
+    "CashAndDueFromBanks",
+    "CashCashEquivalentsAndShortTermInvestments",
+)
+_COMPONENT_REVENUE_TAGS = (
+    "SalesRevenueGoodsNet",
+    "SalesRevenueServicesNet",
+    "InterestAndDividendIncomeOperating",
+    "NoninterestIncome",
+)
+_ANCHOR_TAGS = frozenset(
+    ("Assets", *PERIODIC_INCOME_TAGS, "Revenues", "EarningsPerShareDiluted")
+)
+_FLOW_TAGS = frozenset((*PERIODIC_INCOME_TAGS, *REVENUE_TAGS, *_COMPONENT_REVENUE_TAGS))
+_INSTANT_TAGS = frozenset(("Assets", *CASH_TAGS))
+_ALL_TAGS = tuple(
+    dict.fromkeys(
+        (
+            "Assets",
+            *PERIODIC_INCOME_TAGS,
+            "Revenues",
+            "EarningsPerShareDiluted",
+            *REVENUE_TAGS,
+            *CASH_TAGS,
+            *_COMPONENT_REVENUE_TAGS,
+        )
+    )
+)
 MISSING = "Choose a completed market and SEC snapshot with saved companyfacts and dated issuer evidence. Refresh SEC data if these captures are unavailable."
 RESOURCE = re.compile(
     r"https://data\.sec\.gov/api/xbrl/companyfacts/CIK(\d{10})\.json\?\{\}"
@@ -37,6 +81,10 @@ class IncomeReport:
     income: float | None = None
     previous: float | None = None
     source_url: str | None = None
+    assets: float | None = None
+    cash: float | None = None
+    revenue: float | None = None
+    prior_revenue: float | None = None
 
     @property
     def scale(self):
@@ -87,6 +135,89 @@ def _original_statement(cik, report):
     )
 
 
+def _unique_flow(flow_facts, tags, start, end):
+    for tag in tags:
+        vals = flow_facts.get((tag, start, end), ())
+        if len(vals) == 1:
+            return float(next(iter(vals)))
+    return None
+
+
+def _unique_instant(instant_facts, tags, end, *, positive_only=False):
+    for tag in tags:
+        vals = instant_facts.get((tag, end), ())
+        if len(vals) == 1:
+            value = float(next(iter(vals)))
+            if (value > 0) if positive_only else (value >= 0):
+                return value
+    return None
+
+
+def _financial_inputs(report, instant_facts, flow_facts):
+    """Extract unambiguous filing balance-sheet assets, cash, and revenue pair."""
+    assets = _unique_instant(instant_facts, ("Assets",), report.end, positive_only=True)
+    cash = _unique_instant(instant_facts, CASH_TAGS, report.end, positive_only=False)
+    revenue = prior_revenue = None
+    if report.start and report.prior_start and report.prior_end:
+        rcur = _unique_flow(flow_facts, REVENUE_TAGS, report.start, report.end)
+        rprv = _unique_flow(
+            flow_facts, REVENUE_TAGS, report.prior_start, report.prior_end
+        )
+        if rcur is None:
+            goods = _unique_flow(
+                flow_facts, ("SalesRevenueGoodsNet",), report.start, report.end
+            )
+            services = _unique_flow(
+                flow_facts, ("SalesRevenueServicesNet",), report.start, report.end
+            )
+            if goods is not None or services is not None:
+                rcur = (goods or 0.0) + (services or 0.0)
+                pg = _unique_flow(
+                    flow_facts,
+                    ("SalesRevenueGoodsNet",),
+                    report.prior_start,
+                    report.prior_end,
+                )
+                ps = _unique_flow(
+                    flow_facts,
+                    ("SalesRevenueServicesNet",),
+                    report.prior_start,
+                    report.prior_end,
+                )
+                rprv = (pg or 0.0) + (ps or 0.0) if (pg is not None or ps is not None) else None
+        if rcur is None:
+            iop = _unique_flow(
+                flow_facts,
+                ("InterestAndDividendIncomeOperating",),
+                report.start,
+                report.end,
+            )
+            if iop is not None:
+                nio = _unique_flow(
+                    flow_facts, ("NoninterestIncome",), report.start, report.end
+                )
+                rcur = iop + (nio or 0.0)
+                piop = _unique_flow(
+                    flow_facts,
+                    ("InterestAndDividendIncomeOperating",),
+                    report.prior_start,
+                    report.prior_end,
+                )
+                if piop is not None:
+                    pnio = _unique_flow(
+                        flow_facts,
+                        ("NoninterestIncome",),
+                        report.prior_start,
+                        report.prior_end,
+                    )
+                    rprv = piop + (pnio or 0.0)
+        if rcur is not None and rcur > 0:
+            revenue = rcur
+            if rprv is not None and rprv > 0:
+                prior_revenue = rprv
+    return assets, cash, revenue, prior_revenue
+
+
 def normalize(company, submissions=None, *, reviewed_statements=False):
     # Recent submissions supply a fiscal-end anchor even when an original
     # filing has no comparable fact. Older filings use same-accession anchors.
@@ -102,8 +233,9 @@ def normalize(company, submissions=None, *, reviewed_statements=False):
             filings[(filed, acc)] = (form, end)
     anchors = {}
     values = defaultdict(lambda: defaultdict(set))
+    instants = defaultdict(lambda: defaultdict(set))
     facts = company.get("facts", {}).get("us-gaap", {})
-    for tag in ("Assets", *PERIODIC_INCOME_TAGS, "Revenues", "EarningsPerShareDiluted"):
+    for tag in _ALL_TAGS:
         unit = "USD/shares" if tag == "EarningsPerShareDiluted" else "USD"
         for row in facts.get(tag, {}).get("units", {}).get(unit, ()):
             form, filed, end, acc = (
@@ -118,26 +250,27 @@ def normalize(company, submissions=None, *, reviewed_statements=False):
             ):
                 continue
             key = filed, acc
-            if key not in anchors or end > anchors[key][1]:
+            if tag in _ANCHOR_TAGS and (key not in anchors or end > anchors[key][1]):
                 anchors[key] = form, end
-            if (
-                tag in PERIODIC_INCOME_TAGS
-                and row.get("start")
-                and isinstance(row.get("val"), (int, float))
-                and isfinite(row["val"])
-            ):
-                values[key][tag, _date(row["start"]), _date(end)].add(row["val"])
+            val = row.get("val")
+            if not isinstance(val, (int, float)) or not isfinite(val):
+                continue
+            if tag in _FLOW_TAGS and row.get("start"):
+                values[key][tag, _date(row["start"]), _date(end)].add(val)
+            elif tag in _INSTANT_TAGS and "start" not in row:
+                instants[key][tag, _date(end)].add(val)
     reports = []
     for (filed, acc), (form, end) in sorted((anchors | filings).items()):
         filed, end = _date(filed), _date(end)
         if not 0 <= (filed - end).days <= 160 or (reports and end < reports[-1].end):
             continue
         report = IncomeReport(filed, acc, form, end)
-        facts = values.get((filed.isoformat(), acc), {})
+        key = filed.isoformat(), acc
+        flow_facts = values.get(key, {})
         for tag in PERIODIC_INCOME_TAGS:
             starts = [
                 a
-                for (t, a, b), vs in facts.items()
+                for (t, a, b), vs in flow_facts.items()
                 if t == tag and b == end and len(vs) == 1 and _duration(form, a, b)
             ]
             if not starts:
@@ -145,7 +278,7 @@ def normalize(company, submissions=None, *, reviewed_statements=False):
             start = min(starts)
             previous = [
                 (a, b, next(iter(vs)))
-                for (t, a, b), vs in facts.items()
+                for (t, a, b), vs in flow_facts.items()
                 if t == tag
                 and len(vs) == 1
                 and 350 <= (start - a).days <= 380
@@ -163,7 +296,7 @@ def normalize(company, submissions=None, *, reviewed_statements=False):
                     a,
                     b,
                     tag,
-                    next(iter(facts[tag, start, end])),
+                    next(iter(flow_facts[tag, start, end])),
                     prior,
                 )
                 break
@@ -172,6 +305,18 @@ def normalize(company, submissions=None, *, reviewed_statements=False):
             report = _original_statement(cik, report)
             if report.income is None and reviewed_statements:
                 report = reviewed_periodic_income.recover(cik, report)
+        if report.income is not None:
+            assets, cash, revenue, prior_revenue = _financial_inputs(
+                report, instants.get(key, {}), flow_facts
+            )
+            if any(v is not None for v in (assets, cash, revenue, prior_revenue)):
+                report = replace(
+                    report,
+                    assets=assets,
+                    cash=cash,
+                    revenue=revenue,
+                    prior_revenue=prior_revenue,
+                )
         reports.append(report)
     return reports
 
