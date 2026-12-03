@@ -26,6 +26,7 @@ type Protocol = {
   holdout_label: string;
   coverage_mode?: string;
   dividend_model?: string;
+  cost_profile?: "standard" | "higher";
   prior_exposures: string[];
   fingerprint: string;
 };
@@ -73,6 +74,14 @@ export default function Validation({ state }: { state: State }) {
     ? requestedDataset
     : (snapshotGroups(selectable).latest[0]?.id ?? "");
   const ds = state.datasets.find((d) => d.id === datasetId);
+  const validationStrategies = state.strategies.filter(
+    (strategy) => strategy.validation_available !== false,
+  );
+  const [requestedStrategy, setRequestedStrategy] = useState("");
+  const strategy =
+    validationStrategies.find((s) => s.id === requestedStrategy) ??
+    validationStrategies[0];
+  const fixedInputs = strategy?.validation_inputs;
   const [selected, setSelected] = useState("");
   const [trialId, setTrial] = useState("");
   const [period, setPeriod] = useState<Period>("All");
@@ -182,26 +191,44 @@ export default function Validation({ state }: { state: State }) {
               </label>
               <label>
                 Strategy
-                <select name="strategy_id">
-                  {state.strategies.map((s) => (
+                <select
+                  name="strategy_id"
+                  value={strategy?.id ?? ""}
+                  onChange={(e) => setRequestedStrategy(e.target.value)}
+                >
+                  {validationStrategies.map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.name} · v{s.version}
                     </option>
                   ))}
                 </select>
               </label>
-              <ResearchCoverageChoice />
-              <label>
-                Dividend accounting
-                <select name="dividend_model" defaultValue="ex_date">
-                  <option value="ex_date">
-                    Total-return research · ex-date
-                  </option>
-                  <option value="pay_date">
-                    Cash-flow simulation · payment dates
-                  </option>
-                </select>
-              </label>
+              {fixedInputs ? (
+                <div>
+                  {Object.entries(fixedInputs).map(([name, value]) => (
+                    <input key={name} type="hidden" name={name} value={value} />
+                  ))}
+                  <p className="field-hint">
+                    Frozen settings: Strict coverage, ex-date total-return
+                    accounting, and Higher modeled costs.
+                  </p>
+                </div>
+              ) : (
+                <>
+                  <ResearchCoverageChoice />
+                  <label>
+                    Dividend accounting
+                    <select name="dividend_model" defaultValue="ex_date">
+                      <option value="ex_date">
+                        Total-return research · ex-date
+                      </option>
+                      <option value="pay_date">
+                        Cash-flow simulation · payment dates
+                      </option>
+                    </select>
+                  </label>
+                </>
+              )}
               <div className="form-row">
                 <label>
                   Development start
@@ -236,7 +263,10 @@ export default function Validation({ state }: { state: State }) {
                 plus earlier warm-up history. Default policy: 25 positions, 5%
                 stock cap, 25% sector cap, 2% cash. Research policy only.
               </p>
-              <button className="button" disabled={create.isPending || !ds}>
+              <button
+                className="button"
+                disabled={create.isPending || !ds || !strategy}
+              >
                 {create.isPending ? "Freezing…" : "Freeze protocol"}
               </button>
               {create.error && <Notice error>{create.error.message}</Notice>}
@@ -321,6 +351,9 @@ export default function Validation({ state }: { state: State }) {
               {protocol.dividend_model === "ex_date"
                 ? "Ex-date total-return accounting. "
                 : "Payment-date cash-flow accounting. "}
+              {protocol.cost_profile === "higher"
+                ? "Higher modeled costs. "
+                : "Standard modeled costs. "}
               {protocol.holdout_label}. {protocol.prior_exposures.length} prior
               overlapping attempts recorded. Final test:{" "}
               {protocol.holdout_state}.

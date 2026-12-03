@@ -93,6 +93,8 @@ def test_archived_strategy_is_unavailable_to_research_and_queued_jobs(
             "earnings_pullback_rotation",
             "liquidity_volatility_rotation",
             "operating_efficiency_volatility",
+            "payout_stability",
+            "payout_stability_price",
         }
         registry = client.get("/api/research/protocols").json()
         if identifier in HIDDEN_STRATEGIES:
@@ -131,6 +133,35 @@ def test_archived_strategy_is_unavailable_to_research_and_queued_jobs(
     assert not store.results("backtest") and not store.results("review")
     assert protocol(store, p["id"])["holdout_state"] == "locked"
 
+
+def test_payout_finalist_freezes_validated_inputs(experiment, monkeypatch):
+    store, dataset, data = experiment
+    monkeypatch.setattr("aperture.experiments.research_dataset", lambda *_: dataset)
+    path = "/api/research/protocols"
+    payload = {**data, "strategy_id": "payout_stability"}
+    with TestClient(create_app(store.path, None), headers=HEADER) as client:
+        for extra in (
+            {"cost_profile": "standard"},
+            {"coverage_mode": "coverage_limited"},
+            {"dividend_model": "pay_date"},
+        ):
+            response = client.post(path, json={**payload, **extra})
+            assert response.status_code == 422
+            assert "Higher costs" in response.json()["detail"]
+
+        second = client.post(path, json={**data, "strategy_id": "payout_stability_price"})
+        assert second.status_code == 422
+        assert "available for exploratory backtests" in second.json()["detail"]
+
+        response = client.post(path, json=payload)
+        assert response.status_code == 201
+        frozen = response.json()
+        assert frozen["cost_profile"] == "higher"
+        assert frozen["coverage_mode"] == "strict"
+        assert frozen["dividend_model"] == "ex_date"
+        assert frozen["policy"]["slippage_bps"] == "15"
+        assert frozen["holdout_state"] == "locked"
+    assert not store.jobs()
 
 def test_hidden_research_history_stays_saved_and_holds_reserved_dates(experiment):
     store, _, data = experiment

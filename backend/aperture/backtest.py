@@ -35,6 +35,9 @@ from .operating_efficiency import (
 from .operating_efficiency import (
     OperatingEfficiencyVolatility,
 )
+from .payout_stability import PRICE_STRATEGY_ID as PAYOUT_STABILITY_PRICE
+from .payout_stability import STRATEGY_ID as PAYOUT_STABILITY
+from .payout_stability import PayoutStability
 from .portfolio import target_weights, uses_liquidity_weights
 from .research_data import blocked_inputs, indexed_issues, security_events
 from .sector_evidence import GICS_SCHEDULE
@@ -49,6 +52,10 @@ def weekly_model(dataset, recipe):
         return LiquidityVolatilityRotation(dataset)
     if recipe["id"] == OPERATING_EFFICIENCY:
         return OperatingEfficiencyVolatility(dataset)
+    if recipe["id"] in (PAYOUT_STABILITY, PAYOUT_STABILITY_PRICE):
+        return PayoutStability(
+            dataset, price_confirmation=recipe["id"] == PAYOUT_STABILITY_PRICE
+        )
     if recipe.get("requires_periodic_income"):
         return weekly_income_model(dataset, recipe["id"])
     return None

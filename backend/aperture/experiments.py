@@ -94,6 +94,17 @@ def create(store: Store, data: dict) -> dict:
             "Give the protocol a name and a meaningful hypothesis of at least ten characters."
         )
     recipe = runnable_strategy(data["strategy_id"])
+    if not recipe.get("validation_available", True):
+        raise ResearchError(
+            f"{recipe['name']} is available for exploratory backtests. The final validation slot belongs to Payout Stability."
+        )
+    pinned = recipe.get("validation_inputs", {})
+    if any(data.get(key, value) != value for key, value in pinned.items()):
+        raise ResearchError(
+            f"Validation for {recipe['name']} requires Strict coverage, ex-date accounting and Higher costs."
+        )
+    data = {**data, **pinned}
+    cost_profile = data.get("cost_profile", "standard")
     ds = research_dataset(store, data["dataset_id"], recipe)
     start, split, end = (
         date.fromisoformat(data[k]) for k in ("start", "holdout_start", "end")
@@ -137,6 +148,7 @@ def create(store: Store, data: dict) -> dict:
         )
     body = {
         **data,
+        "cost_profile": cost_profile,
         "id": str(uuid4()),
         "created_at": now(),
         "start": str(dev[0]),
@@ -148,12 +160,7 @@ def create(store: Store, data: dict) -> dict:
         "dataset_name": ds.name,
         "source_digest": ds.digest,
         "engine_version": __version__,
-        "policy": {
-            k: str(v)
-            for k, v in vars(
-                backtest_policy(data.get("cost_profile", "standard"))
-            ).items()
-        },
+        "policy": {k: str(v) for k, v in vars(backtest_policy(cost_profile)).items()},
         "folds": folds,
         "protocol_version": "chronological-v1",
         "hypothesis": data["hypothesis"].strip(),

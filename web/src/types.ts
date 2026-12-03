@@ -8,6 +8,12 @@ export type Strategy = {
   inputs: string;
   implemented: boolean;
   research_only?: boolean;
+  validation_available?: boolean;
+  validation_inputs?: {
+    cost_profile: "higher";
+    coverage_mode: "strict";
+    dividend_model: "ex_date";
+  };
   requires_annual_income?: boolean;
   requires_periodic_income?: boolean;
   frequency?: "monthly" | "weekly";

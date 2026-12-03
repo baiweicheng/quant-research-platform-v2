@@ -21,6 +21,7 @@ from .domain import (
     decimal,
     paper_strategy,
     runnable_strategy,
+    strategy,
 )
 from .ingest import MAX_BYTES, TEMPLATE, parse_csv
 from .store import Store
@@ -301,7 +302,11 @@ def create_app(
     def create_protocol(payload: ProtocolRequest):
         from .experiments import create
 
-        return create(store, payload.model_dump(mode="json"))
+        data = payload.model_dump(mode="json")
+        pinned = strategy(payload.strategy_id).get("validation_inputs", {})
+        for field in pinned.keys() - payload.model_fields_set:
+            data.pop(field, None)
+        return create(store, data)
 
     @app.post("/api/research/protocols/{identifier}/evaluate", status_code=202)
     def evaluate_protocol(identifier: str, payload: EvaluationRequest):
