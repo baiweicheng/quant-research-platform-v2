@@ -13,7 +13,16 @@ from aperture.api import create_app
 from aperture.backtest import weekly_model
 from aperture.broker import Broker, ReconciliationPending
 from aperture.config import PAPER_URL, Settings
-from aperture.domain import Bar, Dataset, Policy, RankedStock, ResearchError, strategy
+from aperture.domain import (
+    ARCHIVED_STRATEGIES,
+    HIDDEN_STRATEGIES,
+    Bar,
+    Dataset,
+    Policy,
+    RankedStock,
+    ResearchError,
+    strategy,
+)
 from aperture.paper import (
     approval,
     approve_strategy,
@@ -40,6 +49,19 @@ from aperture.worker import process_one
 from fastapi.testclient import TestClient
 
 AT = datetime(2026, 11, 3, 15, tzinfo=UTC)
+
+
+def enable_legacy_recipes(monkeypatch, *identifiers):
+    # Preserve execution coverage for recipes that production keeps archived.
+    for module in ("domain", "paper"):
+        monkeypatch.setattr(
+            f"aperture.{module}.ARCHIVED_STRATEGIES",
+            ARCHIVED_STRATEGIES.difference(identifiers),
+        )
+        monkeypatch.setattr(
+            f"aperture.{module}.HIDDEN_STRATEGIES",
+            HIDDEN_STRATEGIES.difference(identifiers),
+        )
 
 
 class FakeBroker:
@@ -468,9 +490,10 @@ def test_auto_only_week_end_once_and_explicit_automatic_approval(paper):
         ("earnings_market_regime", "weak"),
     ],
 )
-def test_new_paper_recipes_preserve_strategy_weights_and_approval(
+def test_monthly_paper_recipes_preserve_strategy_weights_and_approval(
     paper, monkeypatch, identifier, market_state
 ):
+    enable_legacy_recipes(monkeypatch, identifier)
     store, broker, old = paper
     broker.at = datetime(2026, 11, 2, 13, tzinfo=UTC)
     decision = date(2026, 10, 30)
@@ -553,6 +576,7 @@ def test_new_paper_recipes_preserve_strategy_weights_and_approval(
 def test_weekly_paper_review_uses_model_weights_and_pinned_filings(
     paper, monkeypatch, identifier, filing_state
 ):
+    enable_legacy_recipes(monkeypatch, identifier)
     store, broker, old = paper
     decision = date(2026, 10, 30)
     broker.at = datetime(2026, 11, 1, 23, tzinfo=UTC)
@@ -738,6 +762,7 @@ def test_weekly_paper_review_uses_model_weights_and_pinned_filings(
 
 
 def test_monthly_schedule_and_queued_review_enforce_month_end(paper, monkeypatch):
+    enable_legacy_recipes(monkeypatch, "earnings_market_regime")
     store, broker, old = paper
     cfg = save_configuration(
         store,
@@ -799,14 +824,8 @@ def test_monthly_schedule_and_queued_review_enforce_month_end(paper, monkeypatch
 def test_weekly_versions_bind_distinct_approval_and_holiday_session(
     paper, monkeypatch, identifier
 ):
-    # Exercise the retained recipes as they would run after re-enabling them.
-    from aperture.domain import ARCHIVED_STRATEGIES, HIDDEN_STRATEGIES
-
-    for module in ("domain", "paper"):
-        monkeypatch.setattr(
-            f"aperture.{module}.ARCHIVED_STRATEGIES",
-            ARCHIVED_STRATEGIES - HIDDEN_STRATEGIES,
-        )
+    weekly_id = f"{identifier}_weekly"
+    enable_legacy_recipes(monkeypatch, identifier, weekly_id)
     store, broker, original = paper
     broker.at = calendar.available_time(date(2026, 4, 1))
     reconcile(store, broker)
@@ -820,7 +839,6 @@ def test_weekly_versions_bind_distinct_approval_and_holiday_session(
     }
     monthly = save_configuration(store, {**data, "strategy_id": identifier})
     assert allow(store, True)["strategy_id"] == identifier
-    weekly_id = f"{identifier}_weekly"
     weekly = save_configuration(store, {**data, "strategy_id": weekly_id})
     assert monthly["hash"] != weekly["hash"]
     assert approval(store) is None
@@ -904,6 +922,7 @@ def test_month_end_catch_up_distinguishes_canceled_order_from_partial_fill():
 def test_paper_worker_rejects_catch_up_if_reference_session_advanced(
     paper, monkeypatch
 ):
+    enable_legacy_recipes(monkeypatch, "profitable_liquidity_leaders")
     store, broker, old = paper
     cfg = save_configuration(
         store,
@@ -939,6 +958,7 @@ def test_paper_worker_rejects_catch_up_if_reference_session_advanced(
 def test_manual_catch_up_keeps_month_end_signal_and_rebuilds_orders(
     paper, monkeypatch, reuse_saved
 ):
+    enable_legacy_recipes(monkeypatch, "earnings_market_regime")
     store, broker, old = paper
     decision = date(2026, 10, 30)
     reference = date(2026, 11, 2)
@@ -1063,6 +1083,7 @@ def test_catch_up_ranks_historical_sp500_and_rechecks_current_eligibility(
 ):
     from aperture import membership
 
+    enable_legacy_recipes(monkeypatch, "profitable_liquidity_leaders")
     store, broker, old = paper
     broker.at = calendar.available_time(date(2026, 11, 2))
     current = {

@@ -29,7 +29,7 @@ def weekly(staged, monkeypatch, *, universe="custom", funding="cash_only"):
         store,
         {
             **old["policy"],
-            "strategy_id": "liquidity_breadth",
+            "strategy_id": "liquidity_volatility_rotation",
             "mode": "manual",
             "execution": "broker_market",
             "funding_policy": funding,
@@ -49,6 +49,7 @@ def weekly(staged, monkeypatch, *, universe="custom", funding="cash_only"):
         return SimpleNamespace(decision=lambda *_: ([], [], targets, [], {}))
 
     monkeypatch.setattr("aperture.paper.weekly_model", weekly_model)
+    monkeypatch.setattr("aperture.paper.load_reports", lambda *_: {})
     return store, broker, cfg
 
 
@@ -114,7 +115,7 @@ def test_weekly_recovery_queues_a_new_approval_for_only_the_unfilled_side(
     staged, monkeypatch
 ):
     session = weekly(staged, monkeypatch)
-    store, broker, cfg = session
+    store, broker, _ = session
     original = prepared(session)
     allow(store)
     assert approve_and_stage(store, original["id"], broker)["state"] == "broker_staged"

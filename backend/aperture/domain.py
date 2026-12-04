@@ -492,6 +492,16 @@ HIDDEN_STRATEGIES = frozenset(
         "profitable_liquidity_leaders_weekly",
         "session_strength_liquidity_weekly",
         "earnings_market_regime_weekly",
+        "earnings_market_capture",
+        "earnings_market_regime",
+        "earnings_pullback_rotation",
+        "earnings_reaction_tracker",
+        "liquidity_breadth",
+        "operating_efficiency_volatility",
+        "payout_stability",
+        "payout_stability_price",
+        "profitable_liquidity_leaders",
+        "session_strength_liquidity",
     }
 )
 ARCHIVED_STRATEGIES = frozenset({"quality", "quality_value"}) | HIDDEN_STRATEGIES

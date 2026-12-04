@@ -9,6 +9,7 @@ from aperture import operating_efficiency as oe
 from aperture.domain import (
     Bar,
     Dataset,
+    ResearchError,
     backtest_policy,
     paper_strategy,
     strategy,
@@ -425,7 +426,7 @@ def test_quiet_spy_does_not_scale_down_target_exposure():
     assert audit["retained_weights"] == 0
 
 
-def test_operating_efficiency_backtest_runs_and_supports_paper_selection():
+def test_operating_efficiency_engine_remains_reproducible_after_archival():
     days = calendar.sessions(date(2016, 1, 4), date(2017, 2, 10))
     symbols = [f"T{i:02d}" for i in range(30)]
     ds = _synthetic_dataset(symbols, days)
@@ -433,7 +434,8 @@ def test_operating_efficiency_backtest_runs_and_supports_paper_selection():
     assert not recipe.get("research_only")
     assert recipe["requires_periodic_income"] is True
     assert recipe["calendar_year_comparison"] is True
-    assert paper_strategy(STRATEGY_ID)["id"] == STRATEGY_ID
+    with pytest.raises(ResearchError, match="is archived"):
+        paper_strategy(STRATEGY_ID)
 
     res = backtest.run(
         ds,

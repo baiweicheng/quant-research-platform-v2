@@ -7,7 +7,7 @@ import pytest
 from aperture import calendar
 from aperture.api import create_app
 from aperture.backtest import run
-from aperture.domain import Bar, Dataset, Policy, ResearchError
+from aperture.domain import AnnualStatement, Bar, Dataset, Policy, ResearchError
 from aperture.ingest import parse_csv
 from aperture.worker import process_one
 from fastapi.testclient import TestClient
@@ -18,15 +18,29 @@ from test_storage_api import CSV, HEADER
 def batch(tmp_path):
     app = create_app(tmp_path / "batch.sqlite3", None)
     dataset, raw, warnings = parse_csv(CSV, "Captured inputs", "Independent fixture")
+    filing = AnnualStatement(
+        symbol="ABC",
+        cik="0000000001",
+        start=date(2023, 10, 1),
+        end=date(2024, 9, 30),
+        filed=date(2024, 12, 16),
+        available_at=calendar.available_time(date(2024, 12, 17)),
+        accession="0000000001-24-000001",
+        form="10-K",
+        assets=None,
+        gross_profit=None,
+        eps=D(4),
+        eps_compatible=True,
+    )
     dataset = replace(
         dataset,
-        metadata={"fundamentals": {"annual_income_count": 1}},
-        annual_income={"ABC": [{"net_income": "120"}]},
+        metadata={"fundamentals": {"record_count": 1}},
+        fundamentals={"ABC": (filing,)},
     )
     app.state.store.save_dataset(dataset, raw, warnings)
     payload = {
         "dataset_id": dataset.id,
-        "strategy_ids": ["momentum", "profitable_liquidity_leaders"],
+        "strategy_ids": ["momentum", "value_momentum"],
         "start": "2025-01-06",
         "end": "2025-01-07",
         "capital": "123456",
@@ -54,7 +68,7 @@ def test_one_submission_keeps_common_inputs_and_saves_independent_results(batch)
         "/api/tasks/backtests",
         json={
             **payload,
-            "strategy_ids": ["profitable_liquidity_leaders", "momentum", "momentum"],
+            "strategy_ids": ["value_momentum", "momentum", "momentum"],
         },
         headers=HEADER,
     ).json()
@@ -65,7 +79,8 @@ def test_one_submission_keeps_common_inputs_and_saves_independent_results(batch)
     )
     assert all("payload" not in j for j in app.state.store.jobs())
     assert process_one(app.state.store) and process_one(app.state.store)
-    assert all(j["state"] == "complete" for j in app.state.store.jobs())
+    jobs = app.state.store.jobs()
+    assert all(j["state"] == "complete" for j in jobs), jobs
     results = app.state.store.results("backtest")
     assert {r["strategy"]["id"] for r in results} == set(payload["strategy_ids"])
     assert all(r["dataset_id"] == payload["dataset_id"] for r in results)
@@ -80,7 +95,8 @@ def test_one_submission_keeps_common_inputs_and_saves_independent_results(batch)
     [
         {"strategy_ids": []},
         {"strategy_ids": ["momentum", "unknown"]},
-        {"strategy_ids": ["momentum", "value_momentum"]},
+        {"strategy_ids": ["momentum", "liquidity_volatility_rotation"]},
+        {"strategy_ids": ["momentum", "profitable_liquidity_leaders"]},
         {"dataset_id": "deleted"},
         {"start": "2024-01-01"},
         {"capital": "NaN"},

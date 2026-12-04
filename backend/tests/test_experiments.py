@@ -84,17 +84,7 @@ def test_archived_strategy_is_unavailable_to_research_and_queued_jobs(
         assert {s["id"] for s in state["strategies"]} == {
             "momentum",
             "value_momentum",
-            "profitable_liquidity_leaders",
-            "session_strength_liquidity",
-            "earnings_market_regime",
-            "earnings_reaction_tracker",
-            "earnings_market_capture",
-            "liquidity_breadth",
-            "earnings_pullback_rotation",
             "liquidity_volatility_rotation",
-            "operating_efficiency_volatility",
-            "payout_stability",
-            "payout_stability_price",
             "liquidity_payout_balance",
         }
         registry = client.get("/api/research/protocols").json()
@@ -135,17 +125,13 @@ def test_archived_strategy_is_unavailable_to_research_and_queued_jobs(
     assert protocol(store, p["id"])["holdout_state"] == "locked"
 
 
-@pytest.mark.parametrize(
-    ("identifier", "positions"),
-    [("payout_stability", "25"), ("liquidity_payout_balance", "75")],
-)
-def test_finalists_freeze_validated_inputs(
-    experiment, monkeypatch, identifier, positions
+def test_liquidity_payout_balance_freezes_registered_validation_inputs(
+    experiment, monkeypatch
 ):
     store, dataset, data = experiment
     monkeypatch.setattr("aperture.experiments.research_dataset", lambda *_: dataset)
     path = "/api/research/protocols"
-    payload = {**data, "strategy_id": identifier}
+    payload = {**data, "strategy_id": "liquidity_payout_balance"}
     with TestClient(create_app(store.path, None), headers=HEADER) as client:
         for extra in (
             {"cost_profile": "standard"},
@@ -156,12 +142,6 @@ def test_finalists_freeze_validated_inputs(
             assert response.status_code == 422
             assert "Higher costs" in response.json()["detail"]
 
-        second = client.post(
-            path, json={**data, "strategy_id": "payout_stability_price"}
-        )
-        assert second.status_code == 422
-        assert "available for exploratory backtests" in second.json()["detail"]
-
         response = client.post(path, json=payload)
         assert response.status_code == 201
         frozen = response.json()
@@ -169,7 +149,7 @@ def test_finalists_freeze_validated_inputs(
         assert frozen["coverage_mode"] == "strict"
         assert frozen["dividend_model"] == "ex_date"
         assert frozen["policy"]["slippage_bps"] == "15"
-        assert frozen["policy"]["positions"] == positions
+        assert frozen["policy"]["positions"] == "75"
         assert frozen["holdout_state"] == "locked"
     assert not store.jobs()
 
