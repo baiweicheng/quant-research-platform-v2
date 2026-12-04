@@ -260,8 +260,9 @@ export default function Validation({ state }: { state: State }) {
               </div>
               <p className="field-hint">
                 At least 252 development sessions and 63 final-test sessions,
-                plus earlier warm-up history. Default policy: 25 positions, 5%
-                stock cap, 25% sector cap, 2% cash. Research policy only.
+                plus earlier warm-up history. The research policy allows up to{" "}
+                {strategy?.research_positions ?? 25} positions with a 5% stock
+                cap, a 25% sector cap, and a 2% cash reserve.
               </p>
               <button
                 className="button"

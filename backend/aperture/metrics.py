@@ -120,6 +120,7 @@ def summarize(curve: list[dict]) -> dict:
             "benchmark_return": None,
             "difference": None,
             "drawdown": None,
+            "relative_drawdown": None,
             "volatility": None,
             "cagr": None,
         }
@@ -131,9 +132,16 @@ def summarize(curve: list[dict]) -> dict:
         peak = max(peak, value)
         drawdown = min(drawdown, value / peak - 1)
     returns = [current / previous - 1 for previous, current in zip(values, values[1:])]
-    benchmark = None
+    benchmark = relative_drawdown = None
     if all(row.get("benchmark") is not None for row in curve):
         benchmark = float(curve[-1]["benchmark"]) / float(curve[0]["benchmark"]) - 1
+        relative_peak = Decimal(0)
+        worst = Decimal(0)
+        for row in curve:
+            ratio = Decimal(row["equity"]) / Decimal(row["benchmark"])
+            relative_peak = max(relative_peak, ratio)
+            worst = min(worst, ratio / relative_peak - 1)
+        relative_drawdown = float(worst)
     elapsed = (
         date.fromisoformat(curve[-1]["session"])
         - date.fromisoformat(curve[0]["session"])
@@ -143,6 +151,7 @@ def summarize(curve: list[dict]) -> dict:
         "benchmark_return": benchmark,
         "difference": None if benchmark is None else result - benchmark,
         "drawdown": drawdown,
+        "relative_drawdown": relative_drawdown,
         "volatility": stdev(returns) * sqrt(252) if len(returns) >= 20 else None,
         "cagr": (values[-1] / values[0]) ** (365.25 / elapsed) - 1
         if elapsed >= 365

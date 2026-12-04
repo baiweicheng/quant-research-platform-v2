@@ -197,6 +197,11 @@ def test_metrics_independent_known_path_and_benchmark_percentage_points():
     metrics = summarize(curve)
     assert metrics["return"] == pytest.approx(0.1)
     assert metrics["drawdown"] == pytest.approx(-0.25)
+    assert metrics["relative_drawdown"] == pytest.approx((90 / 105) / (120 / 110) - 1)
+    assert (
+        summarize([{**row, "benchmark": None} for row in curve])["relative_drawdown"]
+        is None
+    )
     assert metrics["difference"] == pytest.approx(0.02)
     assert metrics["volatility"] is None and metrics["cagr"] is None
     periods = windows(curve)

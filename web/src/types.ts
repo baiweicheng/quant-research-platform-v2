@@ -8,6 +8,7 @@ export type Strategy = {
   inputs: string;
   implemented: boolean;
   research_only?: boolean;
+  research_positions?: number;
   validation_available?: boolean;
   validation_inputs?: {
     cost_profile: "higher";
@@ -76,6 +77,10 @@ export type Signal = {
     weak_market_relative_return?: number;
     strong_market_relative_return?: number;
     beta_126?: number;
+    sleeve_contributions?: Record<
+      string,
+      Partial<Record<"liquidity" | "payout", string>>
+    >;
     pullback_score?: number;
     volatility_adjusted_liquidity?: number;
     risk_adjusted_trend?: number;
@@ -150,6 +155,7 @@ export type Decision = {
       { positive: number; nonpositive: number; unavailable: number }
     >;
   };
+  targets?: Record<string, string>;
   signals?: Signal[];
   exclusions?: { symbol: string; reason: string }[];
 };
@@ -204,6 +210,7 @@ export type Metrics = {
   benchmark_return: number | null;
   difference: number | null;
   drawdown: number | null;
+  relative_drawdown?: number | null;
   volatility: number | null;
   cagr: number | null;
 };

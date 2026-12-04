@@ -282,6 +282,44 @@ function factorLabel(key: string) {
   return factorLabels[key] ?? key;
 }
 
+function BlendedDecisionTable({ decision }: { decision: Decision }) {
+  return (
+    <table className="fundamental-table">
+      <thead>
+        <tr>
+          <th>Stock</th>
+          <th>Liquidity contribution</th>
+          <th>Payout contribution</th>
+          <th>Target weight</th>
+        </tr>
+      </thead>
+      <tbody>
+        {decision.signals?.map((stock) => {
+          const weights = Object.values(
+            stock.components.sleeve_contributions ?? {},
+          );
+          const liquidity = weights.reduce(
+            (sum, weight) => sum + Number(weight.liquidity ?? 0),
+            0,
+          );
+          const payout = weights.reduce(
+            (sum, weight) => sum + Number(weight.payout ?? 0),
+            0,
+          );
+          return (
+            <tr key={stock.symbol}>
+              <th scope="row">{stock.symbol}</th>
+              <td>{percent(liquidity)}</td>
+              <td>{percent(payout)}</td>
+              <td>{percent(Number(decision.targets?.[stock.symbol]))}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}
+
 export function SignalAudit({
   decisions,
   fundamental = false,
@@ -299,12 +337,14 @@ export function SignalAudit({
   const liquidityBreadth = strategyId === "liquidity_breadth";
   const pullbackRotation = strategyId === "earnings_pullback_rotation";
   const liquidityVolatility = strategyId === "liquidity_volatility_rotation";
+  const liquidityPayout = strategyId === "liquidity_payout_balance";
   const operatingEfficiency = strategyId === "operating_efficiency_volatility";
   const available =
     fundamental ||
     marketCapture ||
     pullbackRotation ||
     liquidityVolatility ||
+    liquidityPayout ||
     operatingEfficiency ||
     liquidityBreadth ||
     strategyId === "earnings_reaction_tracker" ||
@@ -377,27 +417,29 @@ export function SignalAudit({
         <p className="field-hint">
           Decided {shortDate(decision.session)} after close · Intended execution{" "}
           {shortDate(decision.execute_session)}.{" "}
-          {liquidityBreadth
-            ? "Sector breadth is the share of qualifying stocks above their 200-session averages. Lower market breadth favors smaller SPY betas when sizing positions."
-            : operatingEfficiency
-              ? "Asset turnover, cash intensity, revenue growth and recent price behavior contribute to the weekly ranks."
-              : liquidityVolatility
-                ? rotationExplanation
-                : marketCapture
-                  ? "The strategy combines filed earnings with average daily returns relative to SPY on its weakest and strongest days. It screens by income and liquidity and limits tracking risk when selecting stocks."
-                  : pullbackRotation
-                    ? rotationMode && marketLogReturn !== undefined
-                      ? `${rotationMode === "pullback" ? "Pullback" : "Relative strength"} selection. SPY's 126-session total return was ${percent(Math.expm1(marketLogReturn), true)}. The strategy switches to pullback selection below −5%.`
-                      : "The strategy ranks liquid stocks with positive filed income."
-                    : trackerAudit
-                      ? "The tracker selects from the largest profitable filers using earnings growth, the three-session log return relative to SPY around filing, and portfolio tracking risk."
-                      : sessionStrength
-                        ? "The ranking combines liquidity and both session signals for liquid stocks with positive filed income."
-                        : regime
-                          ? `Market state is ${regime.state}. SPY is ${percent(regime.average_gap, true)} versus its 100-session average, with a ${percent(regime.short_return, true)} 21-session return.`
-                          : incomeAudit
-                            ? "Positive annual net income and a positive trend qualify a stock for the liquidity ranking."
-                            : "Positive factors are required. Blends use average percentile ranks within the jointly eligible stocks. Ties share a rank."}
+          {liquidityPayout
+            ? "Contributions show each sleeve’s proposed weight before position limits and small-weight retention."
+            : liquidityBreadth
+              ? "Sector breadth is the share of qualifying stocks above their 200-session averages. Lower market breadth favors smaller SPY betas when sizing positions."
+              : operatingEfficiency
+                ? "Asset turnover, cash intensity, revenue growth and recent price behavior contribute to the weekly ranks."
+                : liquidityVolatility
+                  ? rotationExplanation
+                  : marketCapture
+                    ? "The strategy combines filed earnings with average daily returns relative to SPY on its weakest and strongest days. It screens by income and liquidity and limits tracking risk when selecting stocks."
+                    : pullbackRotation
+                      ? rotationMode && marketLogReturn !== undefined
+                        ? `${rotationMode === "pullback" ? "Pullback" : "Relative strength"} selection. SPY's 126-session total return was ${percent(Math.expm1(marketLogReturn), true)}. The strategy switches to pullback selection below −5%.`
+                        : "The strategy ranks liquid stocks with positive filed income."
+                      : trackerAudit
+                        ? "The tracker selects from the largest profitable filers using earnings growth, the three-session log return relative to SPY around filing, and portfolio tracking risk."
+                        : sessionStrength
+                          ? "The ranking combines liquidity and both session signals for liquid stocks with positive filed income."
+                          : regime
+                            ? `Market state is ${regime.state}. SPY is ${percent(regime.average_gap, true)} versus its 100-session average, with a ${percent(regime.short_return, true)} 21-session return.`
+                            : incomeAudit
+                              ? "Positive annual net income and a positive trend qualify a stock for the liquidity ranking."
+                              : "Positive factors are required. Blends use average percentile ranks within the jointly eligible stocks. Ties share a rank."}
         </p>
       </div>
       {decision.factor_coverage && (
@@ -439,7 +481,12 @@ export function SignalAudit({
       {details.isFetching && (
         <p className="card-body">Loading saved decision inputs…</p>
       )}
-      <div className="table-scroll">
+      {liquidityPayout && (
+        <div className="table-scroll">
+          <BlendedDecisionTable decision={decision} />
+        </div>
+      )}
+      <div className="table-scroll" hidden={liquidityPayout}>
         <table className="fundamental-table">
           <thead>
             <tr>
@@ -492,7 +539,7 @@ export function SignalAudit({
             </tr>
           </thead>
           <tbody>
-            {decision.signals?.map((stock) => {
+            {(liquidityPayout ? undefined : decision.signals)?.map((stock) => {
               const f = stock.components.filing;
               const income = stock.components.annual_income;
               if (liquidityBreadth) {
@@ -729,7 +776,7 @@ export function SignalAudit({
         </table>
       </div>
       <div className="card-body">
-        <details className="details">
+        <details className="details" hidden={liquidityPayout}>
           <summary>
             Excluded stocks ({decision.exclusions?.length ?? 0})
           </summary>
@@ -754,9 +801,11 @@ export function SignalAudit({
     <DisclosureCard
       title="Why these stocks?"
       summary={
-        liquidityBreadth
-          ? "Technical signals by decision"
-          : "Signals & filings by decision"
+        liquidityPayout
+          ? "Sleeve allocations by decision"
+          : liquidityBreadth
+            ? "Technical signals by decision"
+            : "Signals & filings by decision"
       }
     >
       {audit}

@@ -6,7 +6,6 @@ from dataclasses import replace
 from datetime import date
 from uuid import uuid4
 
-from .periodic_income import research_dataset
 from . import __version__, annual_income, calendar
 from .backtest import run
 from .domain import (
@@ -17,6 +16,7 @@ from .domain import (
     decimal,
     runnable_strategy,
 )
+from .periodic_income import research_dataset
 from .store import Store, decode, encode, now
 
 
@@ -160,7 +160,14 @@ def create(store: Store, data: dict) -> dict:
         "dataset_name": ds.name,
         "source_digest": ds.digest,
         "engine_version": __version__,
-        "policy": {k: str(v) for k, v in vars(backtest_policy(cost_profile)).items()},
+        "policy": {
+            key: str(value)
+            for key, value in vars(
+                backtest_policy(
+                    cost_profile, positions=recipe.get("research_positions", 25)
+                )
+            ).items()
+        },
         "folds": folds,
         "protocol_version": "chronological-v1",
         "hypothesis": data["hypothesis"].strip(),
@@ -317,7 +324,10 @@ def execute(store: Store, job: dict, progress) -> dict:
             "The frozen recipe or engine changed. Create a new protocol; saved results remain available."
         )
     phase = job["payload"]["phase"]
-    policy = backtest_policy(p.get("cost_profile", "standard"))
+    policy = backtest_policy(
+        p.get("cost_profile", "standard"),
+        positions=recipe.get("research_positions", 25),
+    )
     regular = recipe.get("frequency", "weekly")
     alternative = "weekly" if regular == "monthly" else "monthly"
     if phase == "holdout":

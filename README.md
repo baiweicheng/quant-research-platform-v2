@@ -70,7 +70,9 @@ Downloads and updates include the required source checks automatically. There is
 
 **Operating Efficiency and Volatility Budgeting** is available in Research and Paper Settings. Version 1.3.0 ranks asset turnover, cash reserves and comparable revenue growth across the 70 most liquid eligible issuers and combines the ranks with price signals. Individual stock volatility affects position weights, and a 25-basis-point band limits small weight changes. [Strategy rules and replay results](docs/OPERATING_EFFICIENCY_VOLATILITY.md)
 
-**Payout Stability** and **Payout Stability and Post-Distribution Price Strength** are available for research. Both rank the consistency of cash dividends, and the combined version also ranks stock returns after a payout. Payout Stability alone advances to the user’s final-validation slot. [Rules and development results](docs/PAYOUT_STABILITY.md)
+**Payout Stability** and **Payout Stability and Post-Distribution Price Strength** are available for research. Both rank the consistency of cash dividends, and the combined version also ranks stock returns after a payout. Payout Stability was the finalist for that study. [Rules and development results](docs/PAYOUT_STABILITY.md)
+
+**Liquidity and Payout Balance** combines liquid price leaders and consistent dividend payers in one weekly stock portfolio. It qualified on the reused pre-2024 development dates with a 4.73-point annualized lead and a 4.47% maximum drawdown relative to SPY. [Rules and validation settings](docs/LIQUIDITY_PAYOUT_BALANCE.md)
 
 To start fresh, open **Data → Workspace maintenance → Reset workspace**. Review the preview, type **RESET WORKSPACE**, then choose **Reset permanently**. The reset clears saved research and downloads and preserves paper trading history and configuration. See the [workspace reset details](docs/RESEARCH_LIBRARY.md#reset-the-research-workspace).
 

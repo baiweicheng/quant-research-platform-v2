@@ -95,6 +95,7 @@ def test_archived_strategy_is_unavailable_to_research_and_queued_jobs(
             "operating_efficiency_volatility",
             "payout_stability",
             "payout_stability_price",
+            "liquidity_payout_balance",
         }
         registry = client.get("/api/research/protocols").json()
         if identifier in HIDDEN_STRATEGIES:
@@ -134,11 +135,17 @@ def test_archived_strategy_is_unavailable_to_research_and_queued_jobs(
     assert protocol(store, p["id"])["holdout_state"] == "locked"
 
 
-def test_payout_finalist_freezes_validated_inputs(experiment, monkeypatch):
+@pytest.mark.parametrize(
+    ("identifier", "positions"),
+    [("payout_stability", "25"), ("liquidity_payout_balance", "75")],
+)
+def test_finalists_freeze_validated_inputs(
+    experiment, monkeypatch, identifier, positions
+):
     store, dataset, data = experiment
     monkeypatch.setattr("aperture.experiments.research_dataset", lambda *_: dataset)
     path = "/api/research/protocols"
-    payload = {**data, "strategy_id": "payout_stability"}
+    payload = {**data, "strategy_id": identifier}
     with TestClient(create_app(store.path, None), headers=HEADER) as client:
         for extra in (
             {"cost_profile": "standard"},
@@ -149,7 +156,9 @@ def test_payout_finalist_freezes_validated_inputs(experiment, monkeypatch):
             assert response.status_code == 422
             assert "Higher costs" in response.json()["detail"]
 
-        second = client.post(path, json={**data, "strategy_id": "payout_stability_price"})
+        second = client.post(
+            path, json={**data, "strategy_id": "payout_stability_price"}
+        )
         assert second.status_code == 422
         assert "available for exploratory backtests" in second.json()["detail"]
 
@@ -160,8 +169,10 @@ def test_payout_finalist_freezes_validated_inputs(experiment, monkeypatch):
         assert frozen["coverage_mode"] == "strict"
         assert frozen["dividend_model"] == "ex_date"
         assert frozen["policy"]["slippage_bps"] == "15"
+        assert frozen["policy"]["positions"] == positions
         assert frozen["holdout_state"] == "locked"
     assert not store.jobs()
+
 
 def test_hidden_research_history_stays_saved_and_holds_reserved_dates(experiment):
     store, _, data = experiment

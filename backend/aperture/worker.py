@@ -262,7 +262,8 @@ def execute(store: Store, job: dict):
     recipe = runnable_strategy(identifier)
     dataset = research_dataset(store, payload["dataset_id"], recipe)
     update(5, "Validating immutable inputs")
-    policy = Policy()
+    positions = recipe.get("research_positions", 25)
+    policy = Policy(positions=positions)
     if job["kind"] == "backtest":
         body = run(
             dataset,
@@ -270,7 +271,9 @@ def execute(store: Store, job: dict):
             date.fromisoformat(payload["start"]),
             date.fromisoformat(payload["end"]),
             decimal(payload["capital"]),
-            backtest_policy(payload.get("cost_profile", "standard")),
+            backtest_policy(
+                payload.get("cost_profile", "standard"), positions=positions
+            ),
             progress=update,
             dividend_model=payload.get("dividend_model"),
             coverage_mode=payload.get("coverage_mode", "strict"),

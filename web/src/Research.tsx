@@ -537,6 +537,8 @@ export function RunDetail({
         <p className="range-note allocation-summary">
           Average allocation: {percent(exposure.stocks)} stocks /{" "}
           {percent(exposure.cash)} cash.
+          {window.metrics.relative_drawdown != null &&
+            ` Max drawdown relative to SPY: ${percent(-window.metrics.relative_drawdown)}.`}
         </p>
         <div className="chart-toolbar">
           <div className="legend">

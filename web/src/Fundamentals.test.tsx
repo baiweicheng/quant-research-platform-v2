@@ -152,3 +152,52 @@ it("renders operating efficiency signals and filing details", () => {
   expect(screen.getByText("4 small weight changes avoided.")).toBeVisible();
   expect(screen.queryByText(/SPY budget/)).not.toBeInTheDocument();
 });
+
+it("renders both sleeve contributions with the held target", () => {
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <SignalAudit
+        strategyId="liquidity_payout_balance"
+        decisions={[
+          {
+            session: "2023-08-31",
+            execute_session: "2023-09-01",
+            eligible: 1,
+            targets: { AAB: "0.039" },
+            factor_coverage: {
+              members: 3,
+              assessed: 3,
+              factors: {
+                periodic_net_income: {
+                  positive: 2,
+                  nonpositive: 1,
+                  unavailable: 0,
+                },
+              },
+            },
+            signals: [
+              {
+                symbol: "AAB",
+                score: 0.039,
+                components: {
+                  sleeve_contributions: {
+                    AAA: { liquidity: "0.025" },
+                    AAB: { payout: "0.015" },
+                  },
+                },
+              },
+            ],
+          },
+        ]}
+      />
+    </QueryClientProvider>,
+  );
+  expect(
+    screen.getByRole("columnheader", { name: "Liquidity contribution" }),
+  ).toBeVisible();
+  expect(
+    screen.getByRole("columnheader", { name: "Payout contribution" }),
+  ).toBeVisible();
+  expect(screen.getByRole("cell", { name: "2.50%" })).toBeVisible();
+  expect(screen.getByRole("cell", { name: "3.90%" })).toBeVisible();
+});

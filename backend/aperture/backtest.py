@@ -20,6 +20,8 @@ from .ledger import apply_actions, buy, rebalance, reinvest_research_income
 from .lifecycles import recipients
 from .liquidity_breadth import STRATEGY_ID as LIQUIDITY_BREADTH
 from .liquidity_breadth import LiquidityBreadth
+from .liquidity_payout_balance import STRATEGY_ID as LIQUIDITY_PAYOUT_BALANCE
+from .liquidity_payout_balance import LiquidityPayoutBalance
 from .liquidity_volatility import (
     STRATEGY_ID as LIQUIDITY_VOLATILITY,
 )
@@ -50,6 +52,8 @@ def weekly_model(dataset, recipe):
         return LiquidityBreadth(dataset)
     if recipe["id"] == LIQUIDITY_VOLATILITY:
         return LiquidityVolatilityRotation(dataset)
+    if recipe["id"] == LIQUIDITY_PAYOUT_BALANCE:
+        return LiquidityPayoutBalance(dataset)
     if recipe["id"] == OPERATING_EFFICIENCY:
         return OperatingEfficiencyVolatility(dataset)
     if recipe["id"] in (PAYOUT_STABILITY, PAYOUT_STABILITY_PRICE):
@@ -379,7 +383,7 @@ def run(
         if day in decisions and day != days[-1]:
             if tracker is not None:
                 options = {}
-                if identifier == OPERATING_EFFICIENCY:
+                if identifier in (OPERATING_EFFICIENCY, LIQUIDITY_PAYOUT_BALANCE):
                     options["current_weights"] = {
                         symbol: quantity * closes[symbol] / value
                         for symbol, quantity in portfolio.positions.items()

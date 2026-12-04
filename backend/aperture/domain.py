@@ -159,8 +159,11 @@ class Policy:
             )
 
 
-def backtest_policy(profile: Literal["standard", "higher"] = "standard") -> Policy:
+def backtest_policy(
+    profile: Literal["standard", "higher"] = "standard", *, positions: int = 25
+) -> Policy:
     return Policy(
+        positions=positions,
         slippage_bps=Decimal("15") if profile == "higher" else Decimal("5"),
         cost_model="liquidity-v1",
     )
@@ -433,6 +436,27 @@ STRATEGIES = [
         "requires_periodic_income": True,
         "research_only": True,
         "validation_available": False,
+        "frequency": "weekly",
+        "calendar_year_comparison": True,
+    },
+    {
+        "id": "liquidity_payout_balance",
+        "name": "Liquidity and Payout Balance",
+        "version": "1.0.0",
+        "category": "Technical + fundamental",
+        "description": "Combine liquid price leaders and consistent dividend payers to reduce swings relative to SPY.",
+        "definition": "Each week, combine half of the Liquidity and Volatility Rotation targets and half of the Payout Stability targets. Each sleeve tracks its own previous basket. Merge share classes by issuer, preserve the stock, sector and cash limits, and retain existing weights within 15 basis points of target when those limits allow. Trade the combined portfolio at the next open.",
+        "risk": "The strategy passed development stress tests on reused dates through 2023. The user's historical comparison is pending.",
+        "inputs": "Comparable original SEC 10-Q or 10-K income, dated issuer evidence, and 253 complete stock and SPY sessions with prices, volume, dividends and corporate actions.",
+        "implemented": True,
+        "requires_periodic_income": True,
+        "research_only": True,
+        "research_positions": 75,
+        "validation_inputs": {
+            "cost_profile": "higher",
+            "coverage_mode": "strict",
+            "dividend_model": "ex_date",
+        },
         "frequency": "weekly",
         "calendar_year_comparison": True,
     },
