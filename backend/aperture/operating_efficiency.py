@@ -2,7 +2,7 @@
 
 from collections import Counter
 from collections.abc import Mapping
-from decimal import ROUND_DOWN, Decimal
+from decimal import Decimal
 
 import numpy as np
 
@@ -12,7 +12,7 @@ from .earnings_tracker import (
     filing_components,
     ordinal_percentiles,
 )
-from .portfolio import target_weights
+from .portfolio import retain_small_weights, target_weights
 from .sectors import sectors_on
 
 STRATEGY_ID = "operating_efficiency_volatility"
@@ -26,7 +26,6 @@ MAX_POSITIONS = 25
 VOL_FLOOR = 1e-4
 BENCHMARK_BETA = 0.98
 REBALANCE_BAND = Decimal("0.0025")
-WEIGHT_UNIT = Decimal("0.000000001")
 
 
 def _operating_metrics(report):
@@ -88,26 +87,9 @@ def _select_diversified(residual, forecast, sectors, issuers, incumbents, positi
 
 
 def _retain_small_weights(targets, current_weights, sectors, policy):
-    """Keep close weights within the band when they fit the allocation limits."""
-    weights = targets.copy()
-    retained = 0
-    for symbol, target in targets.items():
-        old = current_weights.get(symbol, Decimal(0)).quantize(
-            WEIGHT_UNIT, rounding=ROUND_DOWN
-        )
-        change = old - target
-        if not (0 < old <= policy.max_weight and 0 < abs(change) <= REBALANCE_BAND):
-            continue
-        if sum(weights.values()) + change > 1 - policy.cash_reserve:
-            continue
-        if (
-            sum(w for s, w in weights.items() if sectors[s] == sectors[symbol]) + change
-            > policy.sector_cap
-        ):
-            continue
-        weights[symbol] = old
-        retained += 1
-    return weights, retained
+    return retain_small_weights(
+        targets, current_weights, sectors, policy, band=REBALANCE_BAND
+    )
 
 
 class OperatingEfficiencyVolatility(WeeklyIncomeResearch):

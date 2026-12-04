@@ -460,6 +460,26 @@ STRATEGIES = [
         "frequency": "weekly",
         "calendar_year_comparison": True,
     },
+    {
+        "id": "cash_backed_sector_leaders",
+        "name": "Cash-Backed Sector Leaders",
+        "version": "1.0.0",
+        "category": "Technical + fundamental",
+        "description": "Favor cash-rich, profitable companies with slower asset growth in sectors with stronger recent returns.",
+        "definition": "Each week, screen the 100 most liquid profitable issuers. Rank cash as a share of assets, capital discipline and sector strength equally. Capital discipline combines return on assets and slower annual asset growth. Sector strength uses the median 63-session relative total return versus SPY. Favor current selections, hold up to 25 stocks, and trade at the next open. Keep continuing weights within 15 basis points of target when limits allow.",
+        "inputs": "Comparable original SEC 10-Q or 10-K income and balance sheets with cash, assets and comparable prior-year assets. Dated issuer and sector evidence and 253 complete stock and SPY sessions with prices, volume, dividends and corporate actions.",
+        "risk": "Passed Higher-cost development checks on reused dates through 2023. Historical validation from January 2024 onward is user-owned.",
+        "implemented": True,
+        "requires_periodic_income": True,
+        "research_only": True,
+        "validation_inputs": {
+            "cost_profile": "higher",
+            "coverage_mode": "strict",
+            "dividend_model": "ex_date",
+        },
+        "frequency": "weekly",
+        "calendar_year_comparison": True,
+    },
 ]
 
 STRATEGIES.extend(

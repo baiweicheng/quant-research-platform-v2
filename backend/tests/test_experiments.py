@@ -86,6 +86,7 @@ def test_archived_strategy_is_unavailable_to_research_and_queued_jobs(
             "value_momentum",
             "liquidity_volatility_rotation",
             "liquidity_payout_balance",
+            "cash_backed_sector_leaders",
         }
         registry = client.get("/api/research/protocols").json()
         if identifier in HIDDEN_STRATEGIES:
@@ -125,13 +126,17 @@ def test_archived_strategy_is_unavailable_to_research_and_queued_jobs(
     assert protocol(store, p["id"])["holdout_state"] == "locked"
 
 
-def test_liquidity_payout_balance_freezes_registered_validation_inputs(
-    experiment, monkeypatch
+@pytest.mark.parametrize(
+    ("identifier", "positions"),
+    [("liquidity_payout_balance", "75"), ("cash_backed_sector_leaders", "25")],
+)
+def test_qualified_recipes_freeze_registered_validation_inputs(
+    experiment, monkeypatch, identifier, positions
 ):
     store, dataset, data = experiment
     monkeypatch.setattr("aperture.experiments.research_dataset", lambda *_: dataset)
     path = "/api/research/protocols"
-    payload = {**data, "strategy_id": "liquidity_payout_balance"}
+    payload = {**data, "strategy_id": identifier}
     with TestClient(create_app(store.path, None), headers=HEADER) as client:
         for extra in (
             {"cost_profile": "standard"},
@@ -149,7 +154,7 @@ def test_liquidity_payout_balance_freezes_registered_validation_inputs(
         assert frozen["coverage_mode"] == "strict"
         assert frozen["dividend_model"] == "ex_date"
         assert frozen["policy"]["slippage_bps"] == "15"
-        assert frozen["policy"]["positions"] == "75"
+        assert frozen["policy"]["positions"] == positions
         assert frozen["holdout_state"] == "locked"
     assert not store.jobs()
 

@@ -276,6 +276,7 @@ const factorLabels: Record<string, string> = {
   annual_net_income: "Annual net income",
   periodic_net_income: "Comparable 10-Q/10-K net income",
   operating_efficiency: "Operating balance-sheet & revenue factors",
+  capital_discipline_inputs: "Cash, assets and sector strength",
 };
 
 function factorLabel(key: string) {
@@ -320,6 +321,45 @@ function BlendedDecisionTable({ decision }: { decision: Decision }) {
   );
 }
 
+function CapitalDisciplineTable({ decision }: { decision: Decision }) {
+  return (
+    <table className="fundamental-table">
+      <thead>
+        <tr>
+          <th>Stock</th>
+          <th>Cash / assets</th>
+          <th>Return on assets</th>
+          <th>Annual asset growth</th>
+          <th>63-session sector return vs SPY</th>
+          <th>Target weight</th>
+          <th>Filing</th>
+        </tr>
+      </thead>
+      <tbody>
+        {decision.signals?.map(({ symbol, components }) => (
+          <tr key={symbol}>
+            <th scope="row">{symbol}</th>
+            <td>{percent(components.cash_to_assets)}</td>
+            <td>{percent(components.return_on_assets)}</td>
+            <td>{percent(components.asset_growth, true)}</td>
+            <td>{percent(components.sector_excess_return, true)}</td>
+            <td>{percent(Number(decision.targets?.[symbol]))}</td>
+            <td>
+              {components.source_url ? (
+                <a href={components.source_url} target="_blank" rel="noreferrer">
+                  {components.form} · {components.filed}
+                </a>
+              ) : (
+                components.filed
+              )}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 export function SignalAudit({
   decisions,
   fundamental = false,
@@ -338,6 +378,7 @@ export function SignalAudit({
   const pullbackRotation = strategyId === "earnings_pullback_rotation";
   const liquidityVolatility = strategyId === "liquidity_volatility_rotation";
   const liquidityPayout = strategyId === "liquidity_payout_balance";
+  const capitalDiscipline = strategyId === "cash_backed_sector_leaders";
   const operatingEfficiency = strategyId === "operating_efficiency_volatility";
   const available =
     fundamental ||
@@ -345,6 +386,7 @@ export function SignalAudit({
     pullbackRotation ||
     liquidityVolatility ||
     liquidityPayout ||
+    capitalDiscipline ||
     operatingEfficiency ||
     liquidityBreadth ||
     strategyId === "earnings_reaction_tracker" ||
@@ -419,7 +461,9 @@ export function SignalAudit({
           {shortDate(decision.execute_session)}.{" "}
           {liquidityPayout
             ? "Contributions show each sleeve’s proposed weight before position limits and small-weight retention."
-            : liquidityBreadth
+            : capitalDiscipline
+              ? "The ranking gives equal weight to cash reserves, capital discipline and sector strength. Capital discipline favors higher return on assets and slower asset growth."
+              : liquidityBreadth
               ? "Sector breadth is the share of qualifying stocks above their 200-session averages. Lower market breadth favors smaller SPY betas when sizing positions."
               : operatingEfficiency
                 ? "Asset turnover, cash intensity, revenue growth and recent price behavior contribute to the weekly ranks."
@@ -486,7 +530,12 @@ export function SignalAudit({
           <BlendedDecisionTable decision={decision} />
         </div>
       )}
-      <div className="table-scroll" hidden={liquidityPayout}>
+      {capitalDiscipline && (
+        <div className="table-scroll">
+          <CapitalDisciplineTable decision={decision} />
+        </div>
+      )}
+      <div className="table-scroll" hidden={liquidityPayout || capitalDiscipline}>
         <table className="fundamental-table">
           <thead>
             <tr>
@@ -539,7 +588,7 @@ export function SignalAudit({
             </tr>
           </thead>
           <tbody>
-            {(liquidityPayout ? undefined : decision.signals)?.map((stock) => {
+            {(liquidityPayout || capitalDiscipline ? undefined : decision.signals)?.map((stock) => {
               const f = stock.components.filing;
               const income = stock.components.annual_income;
               if (liquidityBreadth) {

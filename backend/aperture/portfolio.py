@@ -7,6 +7,27 @@ from decimal import ROUND_DOWN, Decimal
 from .domain import ONE, ZERO, Policy, RankedStock
 
 
+def retain_small_weights(targets, current_weights, sectors, policy, *, band):
+    """Keep continuing close weights inside a no-trade band and portfolio limits."""
+    weights = targets.copy()
+    retained = 0
+    for symbol, target in targets.items():
+        held = current_weights.get(symbol, ZERO).quantize(
+            Decimal("0.000000001"), rounding=ROUND_DOWN
+        )
+        change = held - target
+        if not (ZERO < held <= policy.max_weight and ZERO < abs(change) <= band):
+            continue
+        if sum(weights.values()) + change > ONE - policy.cash_reserve:
+            continue
+        sector = sectors[symbol]
+        sector_weight = sum(w for name, w in weights.items() if sectors[name] == sector)
+        if sector_weight + change <= policy.sector_cap:
+            weights[symbol] = held
+            retained += 1
+    return weights, retained
+
+
 def uses_liquidity_weights(recipe: dict, ranked: list[RankedStock]) -> bool:
     return recipe.get("weight_by_liquidity", False) and (
         not ranked or ranked[0].components.get("market_state") != "weak"

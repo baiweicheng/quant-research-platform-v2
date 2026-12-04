@@ -6,6 +6,8 @@ from decimal import Decimal
 from typing import Callable
 
 from . import __version__, calendar
+from .cash_backed_sector_leaders import STRATEGY_ID as CASH_BACKED_SECTOR_LEADERS
+from .cash_backed_sector_leaders import CashBackedSectorLeaders
 from .domain import (
     ONE,
     ZERO,
@@ -48,6 +50,8 @@ from .signals import median_dollar_volume, rank
 
 
 def weekly_model(dataset, recipe):
+    if recipe["id"] == CASH_BACKED_SECTOR_LEADERS:
+        return CashBackedSectorLeaders(dataset)
     if recipe["id"] == LIQUIDITY_BREADTH:
         return LiquidityBreadth(dataset)
     if recipe["id"] == LIQUIDITY_VOLATILITY:
@@ -383,7 +387,11 @@ def run(
         if day in decisions and day != days[-1]:
             if tracker is not None:
                 options = {}
-                if identifier in (OPERATING_EFFICIENCY, LIQUIDITY_PAYOUT_BALANCE):
+                if identifier in (
+                    OPERATING_EFFICIENCY,
+                    LIQUIDITY_PAYOUT_BALANCE,
+                    CASH_BACKED_SECTOR_LEADERS,
+                ):
                     options["current_weights"] = {
                         symbol: quantity * closes[symbol] / value
                         for symbol, quantity in portfolio.positions.items()

@@ -97,6 +97,9 @@ export type Signal = {
     asset_turnover?: number;
     net_operating_asset_turnover?: number;
     cash_to_assets?: number;
+    return_on_assets?: number;
+    asset_growth?: number;
+    sector_excess_return?: number;
     revenue_growth?: number;
     volatility_compression?: number;
     kaufman_efficiency_ratio?: number;
