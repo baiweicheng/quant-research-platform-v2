@@ -64,9 +64,11 @@ function setup(next = state, kind: "backtest" | "review" = "backtest") {
 
 afterEach(() => vi.unstubAllGlobals());
 
-it("submits selected strategies once with the same visible inputs", async () => {
+it("submits selected strategies once with Strict coverage and Higher costs by default", async () => {
   const { fetcher, queued } = setup();
   expect(screen.getByRole("checkbox", { name: "Momentum" })).toBeChecked();
+  expect(screen.getByLabelText("Data coverage policy")).toHaveValue("strict");
+  expect(screen.getByLabelText("Trading costs")).toHaveValue("higher");
   await userEvent.click(
     screen.getByRole("checkbox", { name: "Low volatility" }),
   );
@@ -74,10 +76,6 @@ it("submits selected strategies once with the same visible inputs", async () => 
   await userEvent.type(
     screen.getByLabelText("Starting capital · USD"),
     "125000",
-  );
-  await userEvent.selectOptions(
-    screen.getByLabelText("Trading costs"),
-    "higher",
   );
   await userEvent.click(
     screen.getByRole("button", { name: "Run 2 backtests" }),
@@ -92,8 +90,28 @@ it("submits selected strategies once with the same visible inputs", async () => 
     end: "2025-12-31",
     capital: "125000",
     dividend_model: "ex_date",
-    coverage_mode: "coverage_limited",
+    coverage_mode: "strict",
     cost_profile: "higher",
+  });
+});
+
+it("submits explicit coverage and cost choices for a single backtest", async () => {
+  const { fetcher, queued } = setup();
+  await userEvent.selectOptions(
+    screen.getByLabelText("Data coverage policy"),
+    "coverage_limited",
+  );
+  await userEvent.selectOptions(
+    screen.getByLabelText("Trading costs"),
+    "standard",
+  );
+  await userEvent.click(screen.getByRole("button", { name: "Run backtest" }));
+  await waitFor(() => expect(queued).toHaveBeenCalledOnce());
+  expect(fetcher.mock.calls[0][0]).toBe("/api/tasks/backtest");
+  expect(JSON.parse(fetcher.mock.calls[0][1].body)).toMatchObject({
+    strategy_id: "momentum",
+    coverage_mode: "coverage_limited",
+    cost_profile: "standard",
   });
 });
 

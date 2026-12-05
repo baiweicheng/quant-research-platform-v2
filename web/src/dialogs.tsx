@@ -12,6 +12,9 @@ import {
 import { Modal, Notice } from "./components";
 import type { State, Strategy } from "./types";
 
+const BACKTEST_COVERAGE = "strict";
+const BACKTEST_COST = "higher";
+
 export function afterWarmup(start: string, end: string) {
   const day = new Date(`${start}T12:00:00Z`);
   if (start.slice(5) <= "01-07")
@@ -131,8 +134,11 @@ export function TaskDialog({
       end: kind === "backtest" ? String(values.get("end")) : null,
       capital: kind === "backtest" ? String(values.get("capital")) : "100000",
       dividend_model: String(values.get("dividend_model") || "ex_date"),
-      coverage_mode: String(values.get("coverage_mode") || "strict"),
-      cost_profile: String(values.get("cost_profile") || "standard"),
+      coverage_mode: String(values.get("coverage_mode") || BACKTEST_COVERAGE),
+      cost_profile: String(
+        values.get("cost_profile") ||
+          (kind === "backtest" ? BACKTEST_COST : "standard"),
+      ),
     });
   }
   return (
@@ -378,7 +384,7 @@ export function TaskDialog({
               Dates default to leave warm-up history when available. Earlier
               periods can remain in cash.
             </p>
-            <ResearchCoverageChoice />
+            <ResearchCoverageChoice defaultValue={BACKTEST_COVERAGE} />
             <label>
               Dividend accounting
               <select name="dividend_model" defaultValue="ex_date">
@@ -397,7 +403,7 @@ export function TaskDialog({
             </p>
             <label>
               Trading costs
-              <select name="cost_profile" defaultValue="standard">
+              <select name="cost_profile" defaultValue={BACKTEST_COST}>
                 <option value="standard">Standard</option>
                 <option value="higher">Higher costs</option>
               </select>
@@ -536,12 +542,16 @@ export function StrategyDialog({
   );
 }
 
-export function ResearchCoverageChoice() {
+export function ResearchCoverageChoice({
+  defaultValue = "coverage_limited",
+}: {
+  defaultValue?: "strict" | "coverage_limited";
+}) {
   return (
     <>
       <label>
         Data coverage policy
-        <select name="coverage_mode" defaultValue="coverage_limited">
+        <select name="coverage_mode" defaultValue={defaultValue}>
           <option value="coverage_limited">
             Coverage-limited research · exclusions disclosed
           </option>
