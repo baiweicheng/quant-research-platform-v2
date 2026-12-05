@@ -6,6 +6,10 @@ from decimal import Decimal
 from typing import Callable
 
 from . import __version__, calendar
+from .balance_sheet_stable_liquidity import (
+    STRATEGY_ID as BALANCE_SHEET_STABLE_LIQUIDITY,
+)
+from .balance_sheet_stable_liquidity import BalanceSheetStableLiquidity
 from .cash_backed_sector_leaders import STRATEGY_ID as CASH_BACKED_SECTOR_LEADERS
 from .cash_backed_sector_leaders import CashBackedSectorLeaders
 from .domain import (
@@ -50,6 +54,8 @@ from .signals import median_dollar_volume, rank
 
 
 def weekly_model(dataset, recipe):
+    if recipe["id"] == BALANCE_SHEET_STABLE_LIQUIDITY:
+        return BalanceSheetStableLiquidity(dataset)
     if recipe["id"] == CASH_BACKED_SECTOR_LEADERS:
         return CashBackedSectorLeaders(dataset)
     if recipe["id"] == LIQUIDITY_BREADTH:
@@ -391,6 +397,7 @@ def run(
                     OPERATING_EFFICIENCY,
                     LIQUIDITY_PAYOUT_BALANCE,
                     CASH_BACKED_SECTOR_LEADERS,
+                    BALANCE_SHEET_STABLE_LIQUIDITY,
                 ):
                     options["current_weights"] = {
                         symbol: quantity * closes[symbol] / value

@@ -79,7 +79,9 @@ export type Signal = {
     beta_126?: number;
     sleeve_contributions?: Record<
       string,
-      Partial<Record<"liquidity" | "payout", string>>
+      Partial<
+        Record<"liquidity" | "payout" | "cash" | "sector" | "stable", string>
+      >
     >;
     pullback_score?: number;
     volatility_adjusted_liquidity?: number;

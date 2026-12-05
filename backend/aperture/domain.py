@@ -480,6 +480,27 @@ STRATEGIES = [
         "frequency": "weekly",
         "calendar_year_comparison": True,
     },
+    {
+        "id": "balance_sheet_and_stable_liquidity",
+        "name": "Balance Sheet and Stable Liquidity",
+        "version": "1.0.0",
+        "category": "Technical + fundamental",
+        "description": "Combine cash-rich companies, disciplined companies in strong sectors, and stocks with steady trading liquidity.",
+        "definition": "Each week, allocate one third each to cash reserves, sector capital discipline and stable trading liquidity. Use up to 25 profitable issuers per sleeve. Combine the sleeve targets into one portfolio, merge share classes by issuer and keep continuing weights within 15 basis points of target when limits allow. Trade at the next open.",
+        "inputs": "Comparable original SEC 10-Q or 10-K income and balance sheets with cash, total assets and comparable prior assets. Dated issuer and sector evidence and 253 complete stock and SPY sessions with prices, volume, dividends and corporate actions.",
+        "risk": "Qualified on reused development dates through 2023. The lead narrowed to 0.14 annualized percentage points after excluding the two largest contributors. Historical validation from January 2024 onward is user-owned.",
+        "implemented": True,
+        "requires_periodic_income": True,
+        "research_only": True,
+        "research_positions": 75,
+        "validation_inputs": {
+            "cost_profile": "higher",
+            "coverage_mode": "strict",
+            "dividend_model": "ex_date",
+        },
+        "frequency": "weekly",
+        "calendar_year_comparison": True,
+    },
 ]
 
 STRATEGIES.extend(

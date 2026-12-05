@@ -1,14 +1,13 @@
 """Weekly selection on cash reserves, capital discipline and sector strength."""
 
-from bisect import bisect_left
 from collections import Counter
-from datetime import timedelta
 from decimal import Decimal
 
 import numpy as np
 
 from .domain import RankedStock
-from .earnings_tracker import WeeklyIncomeResearch, filing_components
+from .earnings_tracker import filing_components
+from .liquid_income import LiquidIncomeResearch, midrank_percentiles
 from .portfolio import retain_small_weights, target_weights
 from .sectors import sectors_on
 
@@ -22,41 +21,7 @@ HOLD_BAND = Decimal("0.0015")
 LIQUIDITY_POWER = Decimal("0.35")
 
 
-def _percentiles(values):
-    if len(values) < 2:
-        return np.full(len(values), 0.5)
-    _, inverse, counts = np.unique(values, return_inverse=True, return_counts=True)
-    starts = np.cumsum(counts) - counts
-    return (2 * starts + counts - 1)[inverse] / (2 * (len(values) - 1))
-
-
-class CashBackedSectorLeaders(WeeklyIncomeResearch):
-    def __init__(self, dataset):
-        super().__init__(dataset)
-        self.market = self.returns[:, self.index["SPY"]]
-        self.dollar_volume = np.full(self.returns.shape, np.nan)
-        for symbol, bars in dataset.bars.items():
-            column = self.index[symbol]
-            for bar in bars:
-                if bar.volume > 0:
-                    self.dollar_volume[self.dates[bar.session], column] = (
-                        float(bar.close) * bar.volume
-                    )
-
-    def _prior_assets(self, cik, report, day):
-        if not report.prior_end:
-            return None
-        dates, reports = self.reports.get(cik, ((), ()))
-        deadline = bisect_left(dates, day)
-        for previous in reversed(reports[:deadline]):
-            if (
-                previous.assets
-                and previous.assets > 0
-                and abs(previous.end - report.prior_end) <= timedelta(days=7)
-            ):
-                return previous.assets
-        return None
-
+class CashBackedSectorLeaders(LiquidIncomeResearch):
     def _financial_inputs(self, cik, report, day):
         if (
             not report.assets
@@ -72,26 +37,12 @@ class CashBackedSectorLeaders(WeeklyIncomeResearch):
             -(report.assets / prior_assets - 1) if prior_assets else np.nan,
         )
 
-    def _liquid_pool(self, candidates, window):
-        names = sorted(candidates)
-        columns = [self.index[name] for name in names]
-        volume = np.nanmedian(self.dollar_volume[window, :][:, columns], axis=0)
-        by_issuer = {}
-        for index in np.argsort(-volume, kind="stable"):
-            symbol = names[index]
-            cik = candidates[symbol][0]
-            if cik and np.isfinite(volume[index]) and volume[index] > 0:
-                by_issuer.setdefault(cik, (symbol, volume[index]))
-            if len(by_issuer) == LIQUID_ISSUERS:
-                break
-        return sorted(by_issuer.values())
-
     def decision(self, day, policy, incumbents=(), *, current_weights=None):
         candidates, excluded, audit = self._candidates(day)
         end = self.dates[day] + 1
         window = slice(end - LOOKBACK, end)
         labels = sectors_on(self.dataset, day)
-        pool = self._liquid_pool(candidates, window)
+        pool = self._liquid_pool(candidates, window, LIQUID_ISSUERS)
         eligible = audit["factors"]["capital_discipline_inputs"] = {
             "positive": 0,
             "nonpositive": 0,
@@ -103,15 +54,7 @@ class CashBackedSectorLeaders(WeeklyIncomeResearch):
         symbols, liquidity = zip(*pool, strict=True)
         columns = [self.index[symbol] for symbol in symbols]
         sectors = np.array([labels.get(symbol, "Unknown") for symbol in symbols])
-        own_excess = (
-            self.returns[window, :][:, columns] - self.market[window, None]
-        ).sum(axis=0)
-        finite = np.isfinite(own_excess)
-        medians = {
-            sector: np.median(own_excess[(sectors == sector) & finite])
-            for sector in set(sectors[finite])
-        }
-        trend = np.asarray([medians.get(sector, np.nan) for sector in sectors])
+        own_excess, trend = self._sector_strength(window, columns, sectors)
         financial = np.asarray(
             [self._financial_inputs(*candidates[symbol], day) for symbol in symbols]
         )
@@ -120,11 +63,11 @@ class CashBackedSectorLeaders(WeeklyIncomeResearch):
         indices = np.flatnonzero(usable)
         eligible["positive"] = len(indices)
         eligible["unavailable"] = len(pool) - len(indices)
-        cash_rank = _percentiles(cash[usable])
-        capital_rank = 0.5 * _percentiles(
+        cash_rank = midrank_percentiles(cash[usable])
+        capital_rank = 0.5 * midrank_percentiles(
             returns_on_assets[usable]
-        ) + 0.5 * _percentiles(low_growth[usable])
-        sector_rank = _percentiles(trend[usable])
+        ) + 0.5 * midrank_percentiles(low_growth[usable])
+        sector_rank = midrank_percentiles(trend[usable])
         sector_share = 1 / 3
         cash_share = (1 - sector_share) / 2
         score = (

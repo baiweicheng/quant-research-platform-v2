@@ -283,14 +283,32 @@ function factorLabel(key: string) {
   return factorLabels[key] ?? key;
 }
 
-function BlendedDecisionTable({ decision }: { decision: Decision }) {
+const payoutSleeves = [
+  { key: "liquidity", label: "Liquidity" },
+  { key: "payout", label: "Payout" },
+] as const;
+
+const balanceSheetSleeves = [
+  { key: "cash", label: "Cash reserves" },
+  { key: "sector", label: "Sector discipline" },
+  { key: "stable", label: "Stable liquidity" },
+] as const;
+
+function BlendedDecisionTable({
+  decision,
+  sleeves,
+}: {
+  decision: Decision;
+  sleeves: typeof payoutSleeves | typeof balanceSheetSleeves;
+}) {
   return (
     <table className="fundamental-table">
       <thead>
         <tr>
           <th>Stock</th>
-          <th>Liquidity contribution</th>
-          <th>Payout contribution</th>
+          {sleeves.map(({ key, label }) => (
+            <th key={key}>{label} contribution</th>
+          ))}
           <th>Target weight</th>
         </tr>
       </thead>
@@ -299,19 +317,19 @@ function BlendedDecisionTable({ decision }: { decision: Decision }) {
           const weights = Object.values(
             stock.components.sleeve_contributions ?? {},
           );
-          const liquidity = weights.reduce(
-            (sum, weight) => sum + Number(weight.liquidity ?? 0),
-            0,
-          );
-          const payout = weights.reduce(
-            (sum, weight) => sum + Number(weight.payout ?? 0),
-            0,
-          );
           return (
             <tr key={stock.symbol}>
               <th scope="row">{stock.symbol}</th>
-              <td>{percent(liquidity)}</td>
-              <td>{percent(payout)}</td>
+              {sleeves.map(({ key }) => (
+                <td key={key}>
+                  {percent(
+                    weights.reduce(
+                      (sum, weight) => sum + Number(weight[key] ?? 0),
+                      0,
+                    ),
+                  )}
+                </td>
+              ))}
               <td>{percent(Number(decision.targets?.[stock.symbol]))}</td>
             </tr>
           );
@@ -377,7 +395,12 @@ export function SignalAudit({
   const liquidityBreadth = strategyId === "liquidity_breadth";
   const pullbackRotation = strategyId === "earnings_pullback_rotation";
   const liquidityVolatility = strategyId === "liquidity_volatility_rotation";
-  const liquidityPayout = strategyId === "liquidity_payout_balance";
+  const sleeves =
+    strategyId === "liquidity_payout_balance"
+      ? payoutSleeves
+      : strategyId === "balance_sheet_and_stable_liquidity"
+        ? balanceSheetSleeves
+        : undefined;
   const capitalDiscipline = strategyId === "cash_backed_sector_leaders";
   const operatingEfficiency = strategyId === "operating_efficiency_volatility";
   const available =
@@ -385,7 +408,7 @@ export function SignalAudit({
     marketCapture ||
     pullbackRotation ||
     liquidityVolatility ||
-    liquidityPayout ||
+    sleeves ||
     capitalDiscipline ||
     operatingEfficiency ||
     liquidityBreadth ||
@@ -459,7 +482,7 @@ export function SignalAudit({
         <p className="field-hint">
           Decided {shortDate(decision.session)} after close · Intended execution{" "}
           {shortDate(decision.execute_session)}.{" "}
-          {liquidityPayout
+          {sleeves
             ? "Contributions show each sleeve’s proposed weight before position limits and small-weight retention."
             : capitalDiscipline
               ? "The ranking gives equal weight to cash reserves, capital discipline and sector strength. Capital discipline favors higher return on assets and slower asset growth."
@@ -525,9 +548,9 @@ export function SignalAudit({
       {details.isFetching && (
         <p className="card-body">Loading saved decision inputs…</p>
       )}
-      {liquidityPayout && (
+      {sleeves && (
         <div className="table-scroll">
-          <BlendedDecisionTable decision={decision} />
+          <BlendedDecisionTable decision={decision} sleeves={sleeves} />
         </div>
       )}
       {capitalDiscipline && (
@@ -535,7 +558,7 @@ export function SignalAudit({
           <CapitalDisciplineTable decision={decision} />
         </div>
       )}
-      <div className="table-scroll" hidden={liquidityPayout || capitalDiscipline}>
+      <div className="table-scroll" hidden={!!sleeves || capitalDiscipline}>
         <table className="fundamental-table">
           <thead>
             <tr>
@@ -588,7 +611,7 @@ export function SignalAudit({
             </tr>
           </thead>
           <tbody>
-            {(liquidityPayout || capitalDiscipline ? undefined : decision.signals)?.map((stock) => {
+            {(sleeves || capitalDiscipline ? undefined : decision.signals)?.map((stock) => {
               const f = stock.components.filing;
               const income = stock.components.annual_income;
               if (liquidityBreadth) {
@@ -825,7 +848,7 @@ export function SignalAudit({
         </table>
       </div>
       <div className="card-body">
-        <details className="details" hidden={liquidityPayout}>
+        <details className="details" hidden={!!sleeves}>
           <summary>
             Excluded stocks ({decision.exclusions?.length ?? 0})
           </summary>
@@ -850,7 +873,7 @@ export function SignalAudit({
     <DisclosureCard
       title="Why these stocks?"
       summary={
-        liquidityPayout
+        sleeves
           ? "Sleeve allocations by decision"
           : liquidityBreadth
             ? "Technical signals by decision"

@@ -87,6 +87,7 @@ def test_archived_strategy_is_unavailable_to_research_and_queued_jobs(
             "liquidity_volatility_rotation",
             "liquidity_payout_balance",
             "cash_backed_sector_leaders",
+            "balance_sheet_and_stable_liquidity",
         }
         registry = client.get("/api/research/protocols").json()
         if identifier in HIDDEN_STRATEGIES:
@@ -128,7 +129,11 @@ def test_archived_strategy_is_unavailable_to_research_and_queued_jobs(
 
 @pytest.mark.parametrize(
     ("identifier", "positions"),
-    [("liquidity_payout_balance", "75"), ("cash_backed_sector_leaders", "25")],
+    [
+        ("liquidity_payout_balance", "75"),
+        ("cash_backed_sector_leaders", "25"),
+        ("balance_sheet_and_stable_liquidity", "75"),
+    ],
 )
 def test_qualified_recipes_freeze_registered_validation_inputs(
     experiment, monkeypatch, identifier, positions
