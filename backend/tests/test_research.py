@@ -10,6 +10,9 @@ from aperture.balance_sheet_stable_liquidity import (
     STRATEGY_ID as BALANCE_SHEET_STABLE_LIQUIDITY,
 )
 from aperture.domain import Bar, Dataset, Policy, RankedStock, ResearchError
+from aperture.earnings_weighted_diversification import (
+    STRATEGY_ID as EARNINGS_WEIGHTED_DIVERSIFICATION,
+)
 from aperture.metrics import calendar_year_returns, windows, summarize
 from aperture.portfolio import target_weights
 from aperture.signals import rank
@@ -51,7 +54,10 @@ def test_calendar_holidays_early_close_and_after_close_cutoff():
     ) == date(2026, 11, 27)
 
 
-def test_balance_sheet_replay_passes_actual_close_weights(history, monkeypatch):
+@pytest.mark.parametrize(
+    "identifier", [BALANCE_SHEET_STABLE_LIQUIDITY, EARNINGS_WEIGHTED_DIVERSIFICATION]
+)
+def test_blended_replay_passes_actual_close_weights(history, monkeypatch, identifier):
     class Tracker:
         def decision(self, day, policy, incumbents, *, current_weights):
             target = current_weights.get("ABC", D(".04"))
@@ -60,13 +66,19 @@ def test_balance_sheet_replay_passes_actual_close_weights(history, monkeypatch):
 
     monkeypatch.setattr("aperture.backtest.weekly_model", lambda *_: Tracker())
     result = run(
-        history, BALANCE_SHEET_STABLE_LIQUIDITY,
-        date(2024, 8, 26), date(2024, 9, 6), D(1000), Policy(),
+        history,
+        identifier,
+        date(2024, 8, 26),
+        date(2024, 9, 6),
+        D(1000),
+        Policy(),
     )
     first, later = result["decisions"][:2]
     day = date.fromisoformat(later["session"])
     close = next(bar.close for bar in history.bars["ABC"] if bar.session == day)
-    equity = next(row["equity"] for row in result["curve"] if row["session"] == str(day))
+    equity = next(
+        row["equity"] for row in result["curve"] if row["session"] == str(day)
+    )
     quantity = D(result["trades"][0]["quantity"])
     assert D(first["targets"]["ABC"]) == D(".04")
     assert D(later["targets"]["ABC"]) == quantity * close / D(equity)

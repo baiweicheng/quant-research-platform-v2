@@ -294,12 +294,20 @@ const balanceSheetSleeves = [
   { key: "stable", label: "Stable liquidity" },
 ] as const;
 
+const earningsWeightedSleeves = [
+  { key: "earnings_size", label: "Earnings size" },
+  ...payoutSleeves,
+] as const;
+
 function BlendedDecisionTable({
   decision,
   sleeves,
 }: {
   decision: Decision;
-  sleeves: typeof payoutSleeves | typeof balanceSheetSleeves;
+  sleeves:
+    | typeof payoutSleeves
+    | typeof balanceSheetSleeves
+    | typeof earningsWeightedSleeves;
 }) {
   return (
     <table className="fundamental-table">
@@ -400,7 +408,9 @@ export function SignalAudit({
       ? payoutSleeves
       : strategyId === "balance_sheet_and_stable_liquidity"
         ? balanceSheetSleeves
-        : undefined;
+        : strategyId === "diversified_earnings_size"
+          ? earningsWeightedSleeves
+          : undefined;
   const capitalDiscipline = strategyId === "cash_backed_sector_leaders";
   const operatingEfficiency = strategyId === "operating_efficiency_volatility";
   const available =

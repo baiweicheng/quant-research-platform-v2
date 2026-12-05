@@ -80,7 +80,15 @@ export type Signal = {
     sleeve_contributions?: Record<
       string,
       Partial<
-        Record<"liquidity" | "payout" | "cash" | "sector" | "stable", string>
+        Record<
+          | "liquidity"
+          | "payout"
+          | "cash"
+          | "sector"
+          | "stable"
+          | "earnings_size",
+          string
+        >
       >
     >;
     pullback_score?: number;

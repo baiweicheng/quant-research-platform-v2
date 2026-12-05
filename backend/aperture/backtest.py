@@ -22,6 +22,10 @@ from .domain import (
     decimal,
     strategy,
 )
+from .earnings_weighted_diversification import (
+    STRATEGY_ID as EARNINGS_WEIGHTED_DIVERSIFICATION,
+)
+from .earnings_weighted_diversification import EarningsWeightedDiversification
 from .ledger import apply_actions, buy, rebalance, reinvest_research_income
 from .lifecycles import recipients
 from .liquidity_breadth import STRATEGY_ID as LIQUIDITY_BREADTH
@@ -54,6 +58,8 @@ from .signals import median_dollar_volume, rank
 
 
 def weekly_model(dataset, recipe):
+    if recipe["id"] == EARNINGS_WEIGHTED_DIVERSIFICATION:
+        return EarningsWeightedDiversification(dataset)
     if recipe["id"] == BALANCE_SHEET_STABLE_LIQUIDITY:
         return BalanceSheetStableLiquidity(dataset)
     if recipe["id"] == CASH_BACKED_SECTOR_LEADERS:
@@ -398,6 +404,7 @@ def run(
                     LIQUIDITY_PAYOUT_BALANCE,
                     CASH_BACKED_SECTOR_LEADERS,
                     BALANCE_SHEET_STABLE_LIQUIDITY,
+                    EARNINGS_WEIGHTED_DIVERSIFICATION,
                 ):
                     options["current_weights"] = {
                         symbol: quantity * closes[symbol] / value

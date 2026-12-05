@@ -501,6 +501,27 @@ STRATEGIES = [
         "frequency": "weekly",
         "calendar_year_comparison": True,
     },
+    {
+        "id": "diversified_earnings_size",
+        "name": "Earnings-Weighted Diversification",
+        "version": "1.0.0",
+        "category": "Technical + fundamental",
+        "description": "Combine earnings-weighted stocks with trading liquidity and dividend stability.",
+        "definition": "Each week, allocate 35% to a basket weighted by the square root of annualized filed net income. Allocate 32.5% each to the existing liquidity rotation and payout stability rules. The earnings basket ranks the 100 most liquid profitable issuers by earnings size and holds up to 30. The combined portfolio merges share classes by issuer and keeps continuing weights within 15 basis points of target when limits allow. Trade at the next open.",
+        "inputs": "Comparable original net income from SEC 10-Q or 10-K filings, dated issuer and sector evidence, and 253 timely sessions of stock and SPY prices, volume and corporate actions.",
+        "risk": "Qualified on reused pre-2024 development windows under a 6% SPY-relative drawdown cap. Historical validation from January 2024 onward is user-owned.",
+        "implemented": True,
+        "requires_periodic_income": True,
+        "research_only": True,
+        "research_positions": 80,
+        "validation_inputs": {
+            "cost_profile": "higher",
+            "coverage_mode": "strict",
+            "dividend_model": "ex_date",
+        },
+        "frequency": "weekly",
+        "calendar_year_comparison": True,
+    },
 ]
 
 STRATEGIES.extend(
