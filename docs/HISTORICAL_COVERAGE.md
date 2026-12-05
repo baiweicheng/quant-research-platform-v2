@@ -262,7 +262,7 @@ Input contract v5 checks the individual asset endpoint when both bulk listing di
 
 Ordinary Update can revalidate the specific historical missing-directory warning when a captured individual lookup supplies a supported listing. Other identity and action warnings remain. The original snapshot and its prices are preserved; the new snapshot records the prior warning and replacement listing evidence. Historical price downloads are unnecessary for this metadata repair.
 
-Four native merger records have narrow source-verified market-date treatment. Exact listing IDs, event IDs, original CUSIPs, native consideration, source fingerprints and captured quote lifetimes must match. Legal completion dates stay in provenance; trading-session conversion follows the verified suspension:
+Reviewed native merger records require exact listing IDs, event IDs, original CUSIPs, native consideration, source fingerprints and captured quote lifetimes. The legal completion date stays in provenance. The conversion uses the first session on which the security can no longer trade under the verified halt or suspension.
 
 | Security | Legal closing | First converted market session | Evidence |
 | --- | --- | --- | --- |
@@ -270,8 +270,9 @@ Four native merger records have narrow source-verified market-date treatment. Ex
 | CXO | 2021-01-15 | 2021-01-19 | [NYSE filed suspension](https://www.sec.gov/Archives/edgar/data/876661/000087666121000081/ruleprovisionnotice.htm), [1.46 COP consideration](https://www.sec.gov/Archives/edgar/data/1163165/000156276221000304/R10.htm) |
 | NLSN | 2022-10-11 | 2022-10-12 | [Completed $28 acquisition and suspension](https://www.sec.gov/Archives/edgar/data/1492633/000119312522260583/d407513d8k.htm) |
 | ATVI | 2023-10-13 | 2023-10-13 | [Completed $95 merger and pre-open halt](https://www.sec.gov/Archives/edgar/data/718877/000110465923108985/tm2328253d1_8k.htm) |
+| TECH | 2026-12-02 | 2026-12-02 | [Completed $73 cash merger](https://www.sec.gov/Archives/edgar/data/842023/000114036126046493/ef20086889_8k.htm) · [Nasdaq halt and suspension](https://www.nasdaqtrader.com/TraderNews.aspx?id=ECA2026-890) |
 
-ATVI's exact flat, zero-volume October 13 mark is retained as captured data but does not prevent contractual conversion following the verified halt. This is not a generic stale-price rule: a nonzero-volume, differently priced or later mark rejects the exception. These corrections do not manufacture cash payment dates, replace native consideration, or resolve alternative merger elections. Source links appear in the expandable corporate-action audit and full metadata export.
+ATVI's October 13 and TECH's December 2 flat, zero-volume marks remain in the captured data. The verified halts allow the engine to record the contractual conversions on those dates. A nonzero-volume, differently priced or later mark rejects the exception. The engine uses the native consideration and recorded cash payment dates. Alternative merger elections require separate evidence. Source links appear in the expandable corporate-action audit and full metadata export.
 
 The isolated November 9 candidate recovers 34 names, reducing 118/116 exclusions to 84/82. All 85,736 captured price blocks remain identical. Five full-period browser-submitted results pass independent cash/NAV/SPY accounting at 12,380 valuations, including actual merger holdings. These are partial coverage improvements; the remaining omissions are material, and no candidate strategy beats SPY yet. The paper-readiness goal remains incomplete.
 

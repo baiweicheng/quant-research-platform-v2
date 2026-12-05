@@ -12,6 +12,7 @@ import re
 from bisect import bisect_right
 from datetime import date, datetime, timedelta, timezone
 from html.parser import HTMLParser
+from zoneinfo import ZoneInfo
 
 import httpx
 
@@ -183,13 +184,51 @@ def refresh(store: Store, kind: str, client=None):
             else "retrospective_effective_dates",
         }
         if kind == "current":
-            members = parse_current(response.text)
+            from .membership_sources import current_members
+
+            evidence = []
+
+            def read(source):
+                original = fetch(source)
+                evidence.append(
+                    {
+                        "url": source,
+                        "sha256": hashlib.sha256(original.content).hexdigest(),
+                        "text": original.text,
+                    }
+                )
+                return original.text
+
+            captured_time = datetime.fromisoformat(captured)
+            observed = str(
+                captured_time.astimezone(ZoneInfo("America/New_York")).date()
+            )
+            members, replacements = current_members(response.text, observed, read)
+            if replacements:
+                raw = json.dumps(
+                    {"roster": response.text, "evidence": evidence}, sort_keys=True
+                ).encode()
+                body.update(
+                    knowledge_basis="observed_current_with_reviewed_replacements",
+                    source_digest=hashlib.sha256(raw).hexdigest(),
+                    reviewed_current_replacements=replacements,
+                    sources=[
+                        {
+                            "url": url,
+                            "sha256": hashlib.sha256(response.content).hexdigest(),
+                        },
+                        *[
+                            {"url": item["url"], "sha256": item["sha256"]}
+                            for item in evidence
+                        ],
+                    ],
+                )
             previous = store.membership(kind)
             old = {m["symbol"] for m in previous["members"]} if previous else set()
             names = {m["symbol"] for m in members}
             # Current-screen decisions occur now using the latest completed
             # price session. This is never permission for a historical test.
-            effective = calendar.latest_complete(datetime.fromisoformat(captured))
+            effective = calendar.latest_complete(captured_time)
             body.update(
                 members=members,
                 member_count=len(members),
@@ -249,6 +288,12 @@ def fresh(store, kind, *, include_paper=False):
         and any("date_added" not in m for m in snapshot["members"])
     ):
         return refresh(store, kind)
+    if kind == "current" and snapshot:
+        from .membership_sources import reviewed_roster_due
+
+        observed = str(datetime.now(ZoneInfo("America/New_York")).date())
+        if reviewed_roster_due(snapshot["members"], observed):
+            return refresh(store, kind)
     if snapshot and datetime.now(timezone.utc) - datetime.fromisoformat(
         snapshot["captured_at"]
     ) < timedelta(hours=24):

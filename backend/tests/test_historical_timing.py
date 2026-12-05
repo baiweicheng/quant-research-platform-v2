@@ -104,10 +104,15 @@ def test_changed_inputs_cannot_inherit_reviewed_timing(monkeypatch, mutation):
         )
 
 
-def test_halted_flat_zero_volume_mark_is_not_a_generic_last_quote_rule(monkeypatch):
-    event, ids, bars, api = sample("ATVI", monkeypatch)
+@pytest.mark.parametrize("symbol", ["ATVI", "TECH"])
+def test_halted_flat_zero_volume_mark_is_not_a_generic_last_quote_rule(
+    monkeypatch, symbol
+):
+    from aperture import calendar
+
+    event, ids, bars, api = sample(symbol, monkeypatch)
     fixed = apply_timing([event], ids, bars, api, lambda *v: None)[0]
-    rows = list(bars["ATVI"].values())
+    rows = list(bars[symbol].values())
     assert verified_nontrading_tail(fixed, rows)
     assert not verified_nontrading_tail(event, rows)
     assert not verified_nontrading_tail(fixed, [rows[0], replace(rows[1], volume=1)])
@@ -115,7 +120,8 @@ def test_halted_flat_zero_volume_mark_is_not_a_generic_last_quote_rule(monkeypat
         fixed, [rows[0], replace(rows[1], high=Decimal(91))]
     )
     assert not verified_nontrading_tail(
-        fixed, [*rows, replace(rows[-1], session=date(2023, 10, 16))]
+        fixed,
+        [*rows, replace(rows[-1], session=calendar.next_session(rows[-1].session))],
     )
 
 

@@ -451,6 +451,111 @@ def test_primary_timeline_effective_dates_transient_members_and_verified_tail(
         )
 
 
+def test_reviewed_replacements_repair_only_the_identified_lagging_roster(
+    monkeypatch, tmp_path
+):
+    shared = [f"S{i:03}" for i in range(501)]
+    before = sorted([*shared, "AES", "TECH"])
+    monkeypatch.setattr(
+        membership_sources,
+        "REVIEWED_ROSTER_DIGEST",
+        hashlib.sha256("\n".join(before).encode()).hexdigest(),
+    )
+    monkeypatch.setattr(membership, "now", lambda: "2026-12-04T23:00:00+00:00")
+    archive = 'date,tickers\n2026-10-30,"{}"\n2026-11-04,"{}"\n'.format(
+        ",".join(before), ",".join(before)
+    )
+    notices = membership_sources.REVIEWED_ROSTER_REPLACEMENTS
+    listing = membership_sources.PRESS_URL + "&o=0"
+    bodies = {
+        membership.CURRENT_URL: html(before),
+        membership.HISTORY_URL: archive,
+        listing: '<a href="https://press.spglobal.com/2026-09-01-Earlier">Earlier</a>'
+        + "".join(f'<a href="{change["source"]}">Notice</a>' for change in notices),
+    }
+    for change in notices:
+        bodies[change["source"]] = (
+            "<table>"
+            + "".join(
+                f"<tr><td>{change['effective']}</td><td>S&amp;P 500</td><td>{action}</td>"
+                f"<td>Company</td><td>{symbol}</td><td>Sector</td></tr>"
+                for action, symbol in [
+                    ("Addition", change["symbol"]),
+                    ("Deletion", change["removed"]),
+                ]
+            )
+            + "</table>"
+        )
+
+    def read(url):
+        return bodies[url]
+
+    records, repairs = membership_sources.current_members(
+        bodies[membership.CURRENT_URL], "2026-12-01", read
+    )
+    assert {row["symbol"] for row in records} == set(before)
+    assert repairs == []
+    records, repairs = membership_sources.current_members(
+        bodies[membership.CURRENT_URL], "2026-12-02", read
+    )
+    assert {row["symbol"] for row in records} == {*shared, "SN", "TECH"}
+    assert [row["symbol"] for row in repairs] == ["SN"]
+
+    store = Store(tmp_path / "membership.sqlite")
+    with httpx.Client(
+        transport=httpx.MockTransport(
+            lambda request: httpx.Response(200, text=bodies[str(request.url)])
+        )
+    ) as client:
+        current = membership.refresh(store, "current", client)
+        history = membership.refresh(store, "historical", client)
+        names = {record["symbol"]: record for record in current["members"]}
+        assert set(names) == {*shared, "SN", "RKT"}
+        assert names["SN"]["date_added"] == "2026-12-02"
+        assert names["RKT"]["cik"] == "0001805284"
+        assert (
+            current["knowledge_basis"] == "observed_current_with_reviewed_replacements"
+        )
+        assert len(current["sources"]) == 3
+        assert len({row["url"] for row in history["sources"]}) == len(
+            history["sources"]
+        )
+        assert history["reviewed_current_replacements"] == list(notices)
+        assert membership.historical_names(history, "2026-12-03") == {
+            *shared,
+            "SN",
+            "TECH",
+        }
+        assert membership.historical_names(history, "2026-12-04") == set(names)
+
+        # A fresh article follows the normal path, and an unrelated difference
+        # still fails reconciliation.
+        bodies[membership.CURRENT_URL] = html(sorted(names))
+        assert (
+            membership.refresh(store, "historical", client)[
+                "reviewed_current_replacements"
+            ]
+            == []
+        )
+        bodies[membership.CURRENT_URL] = html(before[1:] + ["UNKNOWN"])
+        with pytest.raises(ResearchError, match="do not reconcile"):
+            membership.refresh(store, "historical", client)
+
+        # The reviewed correction cannot bypass a changed official notice.
+        bodies[membership.CURRENT_URL] = html(before)
+        bodies[notices[1]["source"]] = bodies[notices[1]["source"]].replace(
+            ">RKT<", ">OTHER<"
+        )
+        with pytest.raises(ResearchError, match="did not confirm"):
+            membership.refresh(store, "current", client)
+        assert store.membership("current") == current
+
+    with pytest.raises(ResearchError, match="still predates"):
+        membership_sources.current_members(
+            bodies[membership.CURRENT_URL], "2026-12-21", read
+        )
+
+
 @given(st.integers(min_value=1, max_value=12))
 def test_primary_dates_distinguish_effective_month_from_publication(month):
     assert (

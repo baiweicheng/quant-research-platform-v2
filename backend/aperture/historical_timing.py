@@ -148,6 +148,24 @@ TIMING = {
         "content_sha256": "4953b64acd5eaba8398f68c43b219d7eb4294e1c6c712f82e04577a612c5bcbf",
         "basis": "Completed merger 8-K: halt before October 13 open, $95 cash. Nasdaq ECA2023-588 confirms last trading October 12. Only the exact flat zero-volume closing-date mark is non-executable.",
     },
+    "TECH": {
+        "event_id": "1de99a6f-04ea-4548-bc76-f862b75bdd05",
+        "listing_id": "8c7debd9-6b14-44e4-9052-bb2ab5690363",
+        "cusip": "09073M104",
+        "kind": "cash_mergers",
+        "legal_effective": "2026-12-02",
+        "effective": "2026-12-02",
+        "last_trading": "2026-12-01",
+        "zero_volume_mark": "2026-12-02",
+        "target": None,
+        "ratio": "0",
+        "cash": "73",
+        "url": "https://www.sec.gov/Archives/edgar/data/842023/000114036126046493/ef20086889_8k.htm",
+        "sha256": "6efc0cd81caa8a8df195169dda2ed0647e72ad4029bf3d3c4694433496f55c87",
+        "content_sha256": "d7b5ba2df7562d00a8ce3a4ddee2797cb4c6492a34c5ca41ff5eb22f047a6219",
+        "market_source": "https://www.nasdaqtrader.com/TraderNews.aspx?id=ECA2026-890",
+        "basis": "Completed merger 8-K confirms $73 cash on December 2. Nasdaq confirms the last trade on December 1, a full-day halt on December 2 and suspension on December 3. The exact flat zero-volume December 2 mark is non-executable.",
+    },
 }
 
 

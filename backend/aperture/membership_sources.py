@@ -19,7 +19,45 @@ RENAME_URL = "https://ir.skydance.com/news-releases/news-release-details/paramou
 # Reviewed issuer evidence. This changes membership ticker labels only; it does
 # not splice price series, infer security identity, or account for the merger.
 SYMBOL_CHANGES = [("2026-10-06", "PSKY", "SKYD", RENAME_URL)]
-VERSION = "primary-events-v1"
+VERSION = "primary-events-v2"
+
+# The whole observed roster matched these dated replacements against the
+# independently published SPY and IVV equity holdings. Apply them only to
+# that roster and recheck the original S&P notices on every use.
+REVIEWED_ROSTER_DIGEST = (
+    "3e6637b144b33e4935018c1675604cda903b70fddfb86c25f83c1e88bda90065"
+)
+REVIEWED_ROSTER_REPLACEMENTS = (
+    {
+        "effective": "2026-12-02",
+        "removed": "AES",
+        "symbol": "SN",
+        "name": "SharkNinja",
+        "sector": "Consumer Discretionary",
+        "cik": "0001957132",
+        "issuer_source": "https://www.sec.gov/Archives/edgar/data/1957132/000195713226000056/R1.htm",
+        "source": "https://press.spglobal.com/2026-11-23-SharkNinja-Set-to-Join-S-P-500-Others-to-Join-S-P-MidCap-400-and-S-P-SmallCap-600",
+    },
+    {
+        "effective": "2026-12-04",
+        "removed": "TECH",
+        "symbol": "RKT",
+        "name": "Rocket Companies",
+        "sector": "Financials",
+        "cik": "0001805284",
+        "issuer_source": "https://www.sec.gov/Archives/edgar/data/1805284/000162828026068434/R1.htm",
+        "source": "https://press.spglobal.com/2026-12-01-Rocket-Companies-Set-to-Join-S-P-500",
+    },
+)
+# A separately announced rebalance takes effect on this date.
+NEXT_REBALANCE = "2026-12-21"
+
+
+def reviewed_roster_due(members, observed):
+    if observed < REVIEWED_ROSTER_REPLACEMENTS[0]["effective"]:
+        return False
+    payload = "\n".join(sorted(member["symbol"] for member in members))
+    return hashlib.sha256(payload.encode()).hexdigest() == REVIEWED_ROSTER_DIGEST
 
 
 class Document(HTMLParser):
@@ -100,31 +138,74 @@ def announcement_events(text, source):
     return events
 
 
+def current_members(text, observed, read):
+    """Apply only corroborated replacements to the identified lagging roster."""
+    from .membership import parse_current
+
+    members = parse_current(text)
+    if not reviewed_roster_due(members, observed):
+        return members, []
+    if observed >= NEXT_REBALANCE:
+        raise ResearchError(
+            "The public S&P 500 roster still predates the December 21 rebalance. "
+            "Refresh after the constituent table is updated."
+        )
+    roster = {member["symbol"]: member for member in members}
+    applied = []
+    for change in REVIEWED_ROSTER_REPLACEMENTS:
+        day, old, new = change["effective"], change["removed"], change["symbol"]
+        if day > observed:
+            break
+        url = change["source"]
+        events = {
+            (e["effective"], e["action"], e["symbol"])
+            for e in announcement_events(read(url), url)
+        }
+        if (
+            (day, "Deletion", old) not in events
+            or (day, "Addition", new) not in events
+            or old not in roster
+            or new in roster
+        ):
+            raise ResearchError(
+                f"S&P did not confirm the reviewed {old} → {new} replacement on {day}."
+            )
+        del roster[old]
+        roster[new] = {
+            "symbol": new,
+            "name": change["name"],
+            "sector": change["sector"],
+            "cik": change["cik"],
+            "date_added": day,
+        }
+        applied.append(change)
+    return [roster[symbol] for symbol in sorted(roster)], applied
+
+
 def extend(rosters, captured, fetch):
     """Return a reconciled timeline and every raw response used as evidence."""
-    from .membership import CURRENT_URL, parse_current
+    from .membership import CURRENT_URL
 
     anchor = rosters[-1]["effective"]
-    observed = (
+    observed = str(
         datetime.fromisoformat(captured).astimezone(ZoneInfo("America/New_York")).date()
     )
     through = calendar.latest_complete(datetime.fromisoformat(captured))
-    evidence = []
+    evidence = {}
 
     def read(url):
-        response = fetch(url)
-        evidence.append(
-            {
+        if url not in evidence:
+            response = fetch(url)
+            evidence[url] = {
                 "url": url,
                 "sha256": hashlib.sha256(response.content).hexdigest(),
                 "text": response.text,
             }
-        )
-        if sum(len(e["text"]) for e in evidence) > 16 * 1024 * 1024:
-            raise ResearchError("Membership evidence exceeded the 16 MB limit.")
-        return response.text
+            if sum(len(e["text"]) for e in evidence.values()) > 16 * 1024 * 1024:
+                raise ResearchError("Membership evidence exceeded the 16 MB limit.")
+        return evidence[url]["text"]
 
-    current = parse_current(read(CURRENT_URL))
+    current, current_replacements = current_members(read(CURRENT_URL), observed, read)
     # Announcements can precede their effective dates. Include a look-back and
     # prove the listing reaches it; never assume a truncated first page is complete.
     cutoff = date.fromisoformat(anchor) - timedelta(days=45)
@@ -144,7 +225,11 @@ def extend(rosters, captured, fetch):
             raise ResearchError(
                 "S&P announcement listing changed; membership was not extended."
             )
-        links.update(url for url, day in releases.items() if cutoff <= day <= observed)
+        links.update(
+            url
+            for url, day in releases.items()
+            if cutoff <= day and str(day) <= observed
+        )
         if min(releases.values()) <= cutoff:
             break
     else:
@@ -168,9 +253,9 @@ def extend(rosters, captured, fetch):
             raise ResearchError(
                 f"No supported effective-date table in S&P announcement: {url}"
             )
-        events.extend(e for e in parsed if anchor < e["effective"] <= str(observed))
+        events.extend(e for e in parsed if anchor < e["effective"] <= observed)
     for day, old, new, url in SYMBOL_CHANGES:
-        if anchor < day <= str(observed):
+        if anchor < day <= observed:
             events.extend(
                 {"effective": day, "action": action, "symbol": symbol, "source": url}
                 for action, symbol in [("Deletion", old), ("Addition", new)]
@@ -211,7 +296,9 @@ def extend(rosters, captured, fetch):
             "verified_through": str(through),
             "last_change": result[-1]["effective"],
             "archive_last_change": anchor,
-            "verification_basis": "Primary effective-date announcements, reviewed ticker changes and exact current-roster reconciliation; retrospective, not a certified complete index feed.",
+            "verification_basis": "Primary effective-date announcements, reviewed ticker changes and exact reconciliation with the current roster; retrospective, not a certified complete index feed."
+            if not current_replacements
+            else "Primary effective-date announcements and exact reconciliation with the public roster after holdings-corroborated, reviewed replacements; retrospective, not a certified complete index feed.",
             "events": sorted(
                 events, key=lambda e: (e["effective"], e["action"], e["symbol"])
             ),
@@ -224,9 +311,12 @@ def extend(rosters, captured, fetch):
                     "reviewed_on": "2026-11-04",
                 }
                 for d, old, new, url in SYMBOL_CHANGES
-                if anchor < d <= str(observed)
+                if anchor < d <= observed
             ],
-            "sources": [{k: v for k, v in e.items() if k != "text"} for e in evidence],
+            "reviewed_current_replacements": current_replacements,
+            "sources": [
+                {"url": e["url"], "sha256": e["sha256"]} for e in evidence.values()
+            ],
         },
-        evidence,
+        list(evidence.values()),
     )
