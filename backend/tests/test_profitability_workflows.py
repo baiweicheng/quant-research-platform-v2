@@ -82,7 +82,7 @@ def test_readonly_paper_prepare_acquires_corrected_profitability(tmp_path, monke
             "mode": "manual",
             "symbols": ["TMO", "CNC"],
             "data_start": "2016-01-04",
-            "positions": 25,
+            "positions": 20,
             "max_weight": ".05",
             "sector_cap": ".25",
             "cash_reserve": ".02",

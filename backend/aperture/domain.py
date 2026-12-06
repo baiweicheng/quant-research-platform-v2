@@ -12,6 +12,8 @@ ZERO = Decimal("0")
 ONE = Decimal("1")
 CENT = Decimal("0.01")
 SHARE = Decimal("0.000001")
+MAX_PORTFOLIO_POSITIONS = 20
+DEFAULT_STOCK_WEIGHT_CAP = Decimal("0.06")
 
 
 class ResearchError(ValueError):
@@ -123,8 +125,8 @@ class Dataset:
 
 @dataclass(frozen=True)
 class Policy:
-    positions: int = 25
-    max_weight: Decimal = Decimal("0.05")
+    positions: int = MAX_PORTFOLIO_POSITIONS
+    max_weight: Decimal = DEFAULT_STOCK_WEIGHT_CAP
     sector_cap: Decimal = Decimal("0.25")
     cash_reserve: Decimal = Decimal("0.02")
     slippage_bps: Decimal = Decimal("5")
@@ -160,7 +162,9 @@ class Policy:
 
 
 def backtest_policy(
-    profile: Literal["standard", "higher"] = "standard", *, positions: int = 25
+    profile: Literal["standard", "higher"] = "standard",
+    *,
+    positions: int = MAX_PORTFOLIO_POSITIONS,
 ) -> Policy:
     return Policy(
         positions=positions,
@@ -213,7 +217,7 @@ class Portfolio:
 STRATEGIES = [
     {
         "id": "momentum",
-        "version": "1.0.0",
+        "version": "1.1.0",
         "name": "12–1 Momentum",
         "category": "Technical",
         "description": "Rank persistent price winners over 12 months, excluding the latest month.",
@@ -255,7 +259,7 @@ STRATEGIES = [
     },
     {
         "id": "value_momentum",
-        "version": "1.0.1",
+        "version": "1.1.0",
         "name": "Value + Momentum",
         "category": "Technical + fundamental",
         "description": "Combine what a business costs with how its stock is behaving.",
@@ -378,7 +382,7 @@ STRATEGIES = [
     {
         "id": "liquidity_volatility_rotation",
         "name": "Liquidity and Volatility Rotation",
-        "version": "1.0.0",
+        "version": "1.1.0",
         "category": "Technical + fundamental",
         "description": "Favor profitable stocks with high trading liquidity and steadier trends. Shift toward liquid pullbacks when SPY is more than 6.5% below its 252-session average.",
         "definition": "Rank profitable filers by volatility-adjusted dollar volume and risk-adjusted trend. In a market drawdown, favor higher SPY beta, recent pullbacks and dollar volume. Select one listing per issuer and at most six stocks per sector, with a preference for existing targets. Size by liquidity, volatility and beta in the normal market and by square-root dollar volume in the drawdown. Rebalance at the next open after each exchange week.",
@@ -442,16 +446,15 @@ STRATEGIES = [
     {
         "id": "liquidity_payout_balance",
         "name": "Liquidity and Payout Balance",
-        "version": "1.0.0",
+        "version": "1.1.0",
         "category": "Technical + fundamental",
         "description": "Combine liquid price leaders and consistent dividend payers to reduce swings relative to SPY.",
         "definition": "Each week, combine half of the Liquidity and Volatility Rotation targets and half of the Payout Stability targets. Each sleeve tracks its own previous basket. Merge share classes by issuer, preserve the stock, sector and cash limits, and retain existing weights within 15 basis points of target when those limits allow. Trade the combined portfolio at the next open.",
-        "risk": "The strategy passed development stress tests on reused dates through 2023. The user's historical comparison is pending.",
+        "risk": "Published development tests used the earlier 75-position policy on reused dates through 2023.",
         "inputs": "Comparable original SEC 10-Q or 10-K income, dated issuer evidence, and 253 complete stock and SPY sessions with prices, volume, dividends and corporate actions.",
         "implemented": True,
         "requires_periodic_income": True,
         "research_only": True,
-        "research_positions": 75,
         "validation_inputs": {
             "cost_profile": "higher",
             "coverage_mode": "strict",
@@ -463,12 +466,12 @@ STRATEGIES = [
     {
         "id": "cash_backed_sector_leaders",
         "name": "Cash-Backed Sector Leaders",
-        "version": "1.0.0",
+        "version": "1.1.0",
         "category": "Technical + fundamental",
         "description": "Favor cash-rich, profitable companies with slower asset growth in sectors with stronger recent returns.",
-        "definition": "Each week, screen the 100 most liquid profitable issuers. Rank cash as a share of assets, capital discipline and sector strength equally. Capital discipline combines return on assets and slower annual asset growth. Sector strength uses the median 63-session relative total return versus SPY. Favor current selections, hold up to 25 stocks, and trade at the next open. Keep continuing weights within 15 basis points of target when limits allow.",
+        "definition": "Each week, screen the 100 most liquid profitable issuers. Rank cash as a share of assets, capital discipline and sector strength equally. Capital discipline combines return on assets and slower annual asset growth. Sector strength uses the median 63-session relative total return versus SPY. Favor current selections and trade at the next open. Keep continuing weights within 15 basis points of target when limits allow.",
         "inputs": "Comparable original SEC 10-Q or 10-K income and balance sheets with cash, assets and comparable prior-year assets. Dated issuer and sector evidence and 253 complete stock and SPY sessions with prices, volume, dividends and corporate actions.",
-        "risk": "Passed Higher-cost development checks on reused dates through 2023. Historical validation from January 2024 onward is user-owned.",
+        "risk": "Published Higher-cost development checks used the earlier 25-position policy on reused dates through 2023.",
         "implemented": True,
         "requires_periodic_income": True,
         "research_only": True,
@@ -483,16 +486,15 @@ STRATEGIES = [
     {
         "id": "balance_sheet_and_stable_liquidity",
         "name": "Balance Sheet and Stable Liquidity",
-        "version": "1.0.0",
+        "version": "1.1.0",
         "category": "Technical + fundamental",
         "description": "Combine cash-rich companies, disciplined companies in strong sectors, and stocks with steady trading liquidity.",
         "definition": "Each week, allocate one third each to cash reserves, sector capital discipline and stable trading liquidity. Use up to 25 profitable issuers per sleeve. Combine the sleeve targets into one portfolio, merge share classes by issuer and keep continuing weights within 15 basis points of target when limits allow. Trade at the next open.",
         "inputs": "Comparable original SEC 10-Q or 10-K income and balance sheets with cash, total assets and comparable prior assets. Dated issuer and sector evidence and 253 complete stock and SPY sessions with prices, volume, dividends and corporate actions.",
-        "risk": "Qualified on reused development dates through 2023. The lead narrowed to 0.14 annualized percentage points after excluding the two largest contributors. Historical validation from January 2024 onward is user-owned.",
+        "risk": "Published qualification used the earlier 75-position policy. Its lead narrowed to 0.14 annualized percentage points after excluding the two largest contributors.",
         "implemented": True,
         "requires_periodic_income": True,
         "research_only": True,
-        "research_positions": 75,
         "validation_inputs": {
             "cost_profile": "higher",
             "coverage_mode": "strict",
@@ -504,15 +506,14 @@ STRATEGIES = [
     {
         "id": "diversified_earnings_size",
         "name": "Earnings-Weighted Diversification",
-        "version": "1.1.0",
+        "version": "1.2.0",
         "category": "Technical + fundamental",
         "description": "Combine earnings-weighted stocks with trading liquidity and dividend stability.",
-        "definition": "Each week, allocate 35% to a basket weighted by the square root of annualized filed net income. Allocate 32.5% each to the existing liquidity rotation and payout stability rules. The earnings basket ranks the 100 most liquid profitable issuers by earnings size and holds up to 30. The combined portfolio merges share classes by issuer and holds up to 25 positions by default. Keep continuing weights within 15 basis points of target when limits allow and trade at the next open.",
+        "definition": "Each week, allocate 35% to a basket weighted by the square root of annualized filed net income. Allocate 32.5% each to the existing liquidity rotation and payout stability rules. The earnings sleeve ranks the 100 most liquid profitable issuers by earnings size and proposes up to 30 stocks. The combined portfolio merges share classes by issuer. Keep continuing weights within 15 basis points of target when limits allow and trade at the next open.",
         "inputs": "Comparable original net income from SEC 10-Q or 10-K filings, dated issuer and sector evidence, and 253 timely sessions of stock and SPY prices, volume and corporate actions.",
         "risk": "Dropping lower-weight stocks can leave more cash. Published qualification applies to the earlier 80-position configuration. This version's performance is pending the user's backtest.",
         "implemented": True,
         "requires_periodic_income": True,
-        "research_positions": 25,
         "validation_inputs": {
             "cost_profile": "higher",
             "coverage_mode": "strict",

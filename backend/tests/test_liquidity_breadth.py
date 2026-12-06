@@ -28,7 +28,7 @@ def test_price_only_backtest_matches_cutoff_and_portfolio_caps():
         bars[symbol] = tuple(rows)
     sectors = {stock: str(i % 5) for i, stock in enumerate(names[1:])}
     dataset = Dataset("id", "test", "imported", 1, bars, sectors, "test", "digest")
-    policy = backtest_policy("higher")
+    policy = backtest_policy("higher", positions=25)
     ranked, _, targets, _, _ = LiquidityBreadth(dataset).decision(decision, policy)
     assert len(targets) == len(ranked) == 25
     assert "SPY" not in targets

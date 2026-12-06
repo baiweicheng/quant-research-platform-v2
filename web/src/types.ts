@@ -1,3 +1,6 @@
+export const MAX_PORTFOLIO_POSITIONS = 20;
+export const DEFAULT_STOCK_CAP_PERCENT = 6;
+
 export type Strategy = {
   id: string;
   version: string;
@@ -8,7 +11,6 @@ export type Strategy = {
   inputs: string;
   implemented: boolean;
   research_only?: boolean;
-  research_positions?: number;
   validation_available?: boolean;
   validation_inputs?: {
     cost_profile: "higher";

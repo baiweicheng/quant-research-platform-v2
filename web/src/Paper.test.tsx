@@ -83,7 +83,8 @@ it("defaults to manual and saves exact policy and dates without activation", asy
   expect(JSON.parse(request![1].body)).toMatchObject({
     mode: "manual",
     data_start: "2023-01-03",
-    max_weight: "0.05",
+    positions: 20,
+    max_weight: "0.06",
     cash_reserve: "0.05",
     execution: "broker_market",
     universe: "custom",

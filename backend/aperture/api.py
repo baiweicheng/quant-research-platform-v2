@@ -15,11 +15,12 @@ from . import __version__, annual_income
 
 from .domain import (
     ARCHIVED_STRATEGIES,
+    DEFAULT_STOCK_WEIGHT_CAP,
     HIDDEN_STRATEGIES,
+    MAX_PORTFOLIO_POSITIONS,
     STRATEGIES,
     ResearchError,
     decimal,
-    paper_strategy,
     runnable_strategy,
     strategy,
 )
@@ -100,8 +101,10 @@ class PaperConfigRequest(BaseModel):
     universe: Literal["sp500", "custom"] = "sp500"
     symbols: list[str] = Field(default_factory=list, max_length=1500)
     data_start: date
-    positions: int = Field(default=25, ge=1, le=100)
-    max_weight: str = Field(default="0.05", max_length=20)
+    positions: int = Field(
+        default=MAX_PORTFOLIO_POSITIONS, ge=1, le=MAX_PORTFOLIO_POSITIONS
+    )
+    max_weight: str = Field(default=str(DEFAULT_STOCK_WEIGHT_CAP), max_length=20)
     sector_cap: str = Field(default="0.25", max_length=20)
     cash_reserve: str = Field(default="0.05", max_length=20)
     max_drift: str = Field(default="0.03", max_length=20)
@@ -393,7 +396,13 @@ def create_app(
     def paper_action(
         kind: Literal["sync", "prepare", "catch-up", "cancel", "stop", "resume"],
     ):
-        from .paper import configuration, preparation_window, stop, resume
+        from .paper import (
+            configuration,
+            configured_strategy,
+            preparation_window,
+            resume,
+            stop,
+        )
 
         if kind == "stop":
             stop(store)
@@ -407,7 +416,7 @@ def create_app(
                 raise ResearchError(
                     "Save your paper strategy, universe and risk settings first."
                 )
-            recipe = paper_strategy(cfg["strategy_id"])
+            recipe = configured_strategy(cfg)
             if kind == "catch-up":
                 payload["catch_up"] = True
             if recipe.get("frequency") or payload.get("catch_up"):
@@ -658,7 +667,9 @@ def create_app(
 
             raise ResearchError(MISSING)
         if kind == "backtest":
-            if (summary.get("metadata", {}).get("membership") or {}).get("kind") == "current":
+            if (summary.get("metadata", {}).get("membership") or {}).get(
+                "kind"
+            ) == "current":
                 raise ResearchError(
                     "Current S&P 500 membership captures are for current reviews only. Choose an S&P 500 historical snapshot for historical backtests."
                 )

@@ -9,6 +9,7 @@ import {
 } from "./snapshots";
 import { afterWarmup, ResearchCoverageChoice } from "./dialogs";
 import { RunDetail } from "./Research";
+import { DEFAULT_STOCK_CAP_PERCENT, MAX_PORTFOLIO_POSITIONS } from "./types";
 import type { Metrics, Period, Run, State } from "./types";
 import { DeleteResearchButton } from "./ResearchManager";
 
@@ -261,8 +262,9 @@ export default function Validation({ state }: { state: State }) {
               <p className="field-hint">
                 At least 252 development sessions and 63 final-test sessions,
                 plus earlier warm-up history. The research policy allows up to{" "}
-                {strategy?.research_positions ?? 25} positions with a 5% stock
-                cap, a 25% sector cap, and a 2% cash reserve.
+                {MAX_PORTFOLIO_POSITIONS} positions with a{" "}
+                {DEFAULT_STOCK_CAP_PERCENT}% stock cap, a 25% sector cap, and a
+                2% cash reserve.
               </p>
               <button
                 className="button"

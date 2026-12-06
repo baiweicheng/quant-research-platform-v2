@@ -263,7 +263,7 @@ def paper(tmp_path, monkeypatch):
             "mode": "manual",
             "symbols": ["AAPL", "MSFT", "SPY"],
             "data_start": "2025-01-02",
-            "positions": 25,
+            "positions": 20,
             "max_weight": ".05",
             "sector_cap": ".25",
             "cash_reserve": ".02",
@@ -1328,6 +1328,37 @@ def test_api_header_approval_and_no_live_routes(paper):
             == 404
         )
         assert c.get("/api/paper").json()["approval"] is None
+
+
+def test_paper_rejects_oversized_settings_and_preserves_legacy_approval(paper):
+    store, broker, cfg = paper
+    allowed = allow(store)
+    legacy = {**cfg, "policy": {**cfg["policy"], "positions": "25"}}
+    store.set_preference("paper_config", legacy)
+    payload = {
+        "strategy_id": cfg["strategy_id"],
+        "universe": "custom",
+        "symbols": cfg["symbols"],
+        "data_start": cfg["data_start"],
+    }
+    with TestClient(
+        create_app(store.path, None), headers={"X-Aperture-Client": "1"}
+    ) as client:
+        state = client.get("/api/paper").json()
+        assert state["config"] == legacy
+        assert state["approval"] is None and "20 positions" in state["settings_issue"]
+        for operation in ("prepare", "resume"):
+            response = client.post(f"/api/paper/actions/{operation}")
+            assert response.status_code == 422 and "20 positions" in response.text
+        response = client.post("/api/paper/config", json={**payload, "positions": 21})
+        assert response.status_code == 422 and configuration(store) == legacy
+        response = client.post("/api/paper/config", json=payload)
+        assert response.status_code == 200
+        assert response.json()["policy"]["positions"] == "20"
+        assert response.json()["policy"]["max_weight"] == "0.06"
+        assert client.get("/api/paper").json()["settings_issue"] is None
+    assert approval(store, cfg) == allowed
+    assert not broker.submissions
 
 
 def test_paper_http_write_once_on_timeout_and_fixed_host():

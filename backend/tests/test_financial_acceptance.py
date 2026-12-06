@@ -71,7 +71,7 @@ def test_known_sector_waterfilling_leaves_65_percent_cash_without_cap_relaxation
         RankedStock("I0", 0.5, "Industrials"),
         RankedStock("I1", 0.4, "Industrials"),
     ]
-    weights, _ = target_weights(names, Policy())
+    weights, _ = target_weights(names, Policy(max_weight=D(".05")))
     # Six tech names share 25%; the two industrial names each stop at 5%.
     assert all(weights[f"T{i}"] == D(".041666666") for i in range(6))
     assert weights["I0"] == weights["I1"] == D(".05")

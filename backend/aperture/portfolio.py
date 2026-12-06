@@ -4,7 +4,14 @@ from collections import defaultdict
 from collections.abc import Mapping
 from decimal import ROUND_DOWN, Decimal
 
-from .domain import ONE, ZERO, Policy, RankedStock, ResearchError
+from .domain import (
+    MAX_PORTFOLIO_POSITIONS,
+    ONE,
+    ZERO,
+    Policy,
+    RankedStock,
+    ResearchError,
+)
 
 
 def retain_small_weights(targets, current_weights, sectors, policy, *, band):
@@ -34,6 +41,36 @@ def uses_liquidity_weights(recipe: dict, ranked: list[RankedStock]) -> bool:
     )
 
 
+def _selected_targets(ranked: list[RankedStock], policy: Policy) -> list[RankedStock]:
+    selected = ranked[: policy.positions]
+    if len(ranked) <= policy.positions or policy.positions > MAX_PORTFOLIO_POSITIONS:
+        return selected
+    sector_counts = defaultdict(int)
+    for stock in selected:
+        sector_counts[stock.sector or "Unknown"] += 1
+    capacity = sum(
+        min(count * policy.max_weight, policy.sector_cap)
+        for count in sector_counts.values()
+    )
+    if capacity >= ONE - policy.cash_reserve:
+        return selected
+
+    # Preserve rank order while giving unused slots to sectors that can still
+    # accept weight. Keep the original names when no substitutes are eligible.
+    selected, deferred = [], []
+    sector_counts.clear()
+    for stock in ranked:
+        sector = stock.sector or "Unknown"
+        if sector_counts[sector] * policy.max_weight >= policy.sector_cap:
+            deferred.append(stock)
+            continue
+        selected.append(stock)
+        sector_counts[sector] += 1
+        if len(selected) == policy.positions:
+            return selected
+    return selected + deferred[: policy.positions - len(selected)]
+
+
 def target_weights(
     ranked: list[RankedStock],
     policy: Policy,
@@ -42,7 +79,7 @@ def target_weights(
     liquidity_power: Decimal | None = None,
     weight_scales: Mapping[str, Decimal] | None = None,
 ) -> tuple[dict[str, Decimal], list[str]]:
-    selected = ranked[: policy.positions]
+    selected = _selected_targets(ranked, policy)
     weights = {stock.symbol: ZERO for stock in selected}
     sectors = {stock.symbol: stock.sector or "Unknown" for stock in selected}
     remaining = ONE - policy.cash_reserve
@@ -147,41 +184,33 @@ def blend_sleeve_targets(results, shares, policy, current_weights, *, band):
         symbol: sum(proposals[name] for name in siblings)
         for symbol, (_, siblings) in listings.items()
     }
-    selected = sorted(desired, key=lambda symbol: (-desired[symbol], symbol))[
-        : policy.positions
-    ]
-    sector_weights = defaultdict(Decimal)
-    targets = {}
-    invested = ZERO
-    budget = ONE - policy.cash_reserve
-    for symbol in sorted(selected):
-        sector = stocks[symbol].sector
-        weight = min(
-            desired[symbol],
-            policy.max_weight,
-            policy.sector_cap - sector_weights[sector],
-            budget - invested,
-        ).quantize(unit, rounding=ROUND_DOWN)
-        if weight > ZERO:
-            targets[symbol] = weight
-            sector_weights[sector] += weight
-            invested += weight
-
-    retained = 0
-    for symbol, target in targets.items():
-        held = current_weights.get(symbol, ZERO).quantize(unit, rounding=ROUND_DOWN)
-        change = held - target
-        sector = stocks[symbol].sector
-        if (
-            ZERO < held <= policy.max_weight
-            and ZERO < abs(change) <= band
-            and sector_weights[sector] + change <= policy.sector_cap
-            and invested + change <= budget
-        ):
-            targets[symbol] = held
-            sector_weights[sector] += change
-            invested += change
-            retained += 1
+    ranked_desired = sorted(desired, key=lambda symbol: (-desired[symbol], symbol))
+    selected = ranked_desired[: policy.positions]
+    sectors = {symbol: stocks[symbol].sector for symbol in ranked_desired}
+    if policy.positions <= MAX_PORTFOLIO_POSITIONS and len(selected) < len(desired):
+        targets, _ = target_weights(
+            [stocks[symbol] for symbol in ranked_desired], policy, weight_scales=desired
+        )
+    else:
+        sector_weights = defaultdict(Decimal)
+        targets = {}
+        invested = ZERO
+        budget = ONE - policy.cash_reserve
+        for symbol in sorted(selected):
+            sector = sectors[symbol]
+            weight = min(
+                desired[symbol],
+                policy.max_weight,
+                policy.sector_cap - sector_weights[sector],
+                budget - invested,
+            ).quantize(unit, rounding=ROUND_DOWN)
+            if weight > ZERO:
+                targets[symbol] = weight
+                sector_weights[sector] += weight
+                invested += weight
+    targets, retained = retain_small_weights(
+        targets, current_weights, sectors, policy, band=band
+    )
 
     ranked = [
         RankedStock(

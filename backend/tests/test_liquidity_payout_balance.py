@@ -2,7 +2,6 @@ from dataclasses import replace
 from decimal import Decimal
 
 import pytest
-
 from aperture.domain import Policy, RankedStock, ResearchError, paper_strategy, strategy
 from aperture.liquidity_payout_balance import STRATEGY_ID, _blend_targets
 
@@ -47,7 +46,7 @@ def test_aggregate_caps_apply_to_merged_sectors_and_retention():
 
 def test_current_recipe_is_available_for_research_only():
     recipe = strategy(STRATEGY_ID)
-    assert recipe["research_positions"] == 75
+    assert recipe["version"] == "1.1.0"
     assert recipe["validation_inputs"] == {
         "cost_profile": "higher",
         "coverage_mode": "strict",
@@ -55,3 +54,16 @@ def test_current_recipe_is_available_for_research_only():
     }
     with pytest.raises(ResearchError, match="research only"):
         paper_strategy(STRATEGY_ID)
+
+
+def test_capped_blend_redistributes_and_can_select_an_unsaturated_sector():
+    results = {
+        "liquidity": sleeve(
+            ("AAA", "42", "Technology", ".10"),
+            ("BBB", "43", "Technology", ".09"),
+        ),
+        "payout": sleeve(("CCC", "44", "Industrial", ".05")),
+    }
+    policy = Policy(positions=2, max_weight=Decimal(".55"), sector_cap=Decimal(".55"))
+    _, targets, _ = _blend_targets(results, policy, {})
+    assert targets == {"AAA": Decimal(".55"), "CCC": Decimal(".43")}

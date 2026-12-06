@@ -24,6 +24,7 @@ from .domain import (
     ARCHIVED_STRATEGIES,
     CENT,
     HIDDEN_STRATEGIES,
+    MAX_PORTFOLIO_POSITIONS,
     ONE,
     SHARE,
     ZERO,
@@ -101,6 +102,24 @@ def configuration(store):
     return store.preference("paper_config")
 
 
+def configuration_issue(cfg, recipe):
+    if int(cfg["policy"]["positions"]) > MAX_PORTFOLIO_POSITIONS:
+        return (
+            f"Edit Paper settings to use at most {MAX_PORTFOLIO_POSITIONS} positions, "
+            "then obtain fresh approval."
+        )
+    if cfg["strategy_version"] != recipe["version"]:
+        return "The strategy version changed. Save new Paper settings and obtain fresh approval."
+    return None
+
+
+def configured_strategy(cfg):
+    recipe = paper_strategy(cfg["strategy_id"])
+    if issue := configuration_issue(cfg, recipe):
+        raise ResearchError(issue)
+    return recipe
+
+
 def preparation_session(recipe, expected=None):
     at = datetime.now(UTC)
     latest = calendar.latest_complete(at)
@@ -174,6 +193,10 @@ def execution_deadline(cfg, session):
 def save_configuration(store, data):
     recipe = paper_strategy(data["strategy_id"])
     policy = policy_from(data)
+    if policy.positions > MAX_PORTFOLIO_POSITIONS:
+        raise ResearchError(
+            f"Choose at most {MAX_PORTFOLIO_POSITIONS} paper positions."
+        )
     if not decimal(".01") <= policy.cash_reserve <= decimal(".5"):
         raise ResearchError(
             "For paper execution keep a cash reserve between 1% and 50%."
@@ -281,7 +304,11 @@ def save_configuration(store, data):
 def approval(store, cfg=None, snapshot=None):
     cfg = cfg or configuration(store)
     snapshot = snapshot or store.preference("paper_snapshot", {})
-    if not cfg or not snapshot:
+    if (
+        not cfg
+        or not snapshot
+        or configuration_issue(cfg, strategy(cfg["strategy_id"]))
+    ):
         return None
     with store.connect() as db:
         row = db.execute(
@@ -346,7 +373,7 @@ def apply_membership_update(store):
 def approve_strategy(store, data):
     cfg = configuration(store)
     if cfg:
-        paper_strategy(cfg["strategy_id"])
+        configured_strategy(cfg)
     snap = store.preference("paper_snapshot", {})
     if not cfg or not snap:
         raise ResearchError(
@@ -643,6 +670,9 @@ def public_state(store):
         if recipe and recipe["id"] in ARCHIVED_STRATEGIES
         else None
     )
+    settings_issue = (
+        configuration_issue(cfg, recipe) if cfg and not archived_strategy else None
+    )
     frequency = recipe.get("frequency", "weekly") if recipe else "weekly"
     saved_plans, saved_orders = plans(store), orders(store)
     recovery = (
@@ -680,6 +710,7 @@ def public_state(store):
         if catch_up
         else None,
         "archived_strategy": archived_strategy,
+        "settings_issue": settings_issue,
         "hidden_strategy": hidden,
         "snapshot": snap,
         "approval": approval(store),
@@ -886,13 +917,9 @@ def prepare(store, job, progress, broker):
         raise ResearchError(
             "Choose the paper strategy, universe and risk policy first."
         )
-    recipe = paper_strategy(cfg["strategy_id"])
+    recipe = configured_strategy(cfg)
     earnings_weighted = recipe["id"] == EARNINGS_WEIGHTED_DIVERSIFICATION
     uses_close_weights = earnings_weighted or recipe["id"] == OPERATING_EFFICIENCY
-    if recipe["version"] != cfg["strategy_version"]:
-        raise ResearchError(
-            "The strategy implementation version changed. Save new settings and obtain fresh approval."
-        )
     payload = job["payload"]
     if cfg["hash"] != payload.get("config_hash"):
         raise ResearchError("Paper settings changed after this preparation was queued.")
@@ -1512,7 +1539,7 @@ def schedule(store, identifier):
     require_runnable_plan(p)
     cfg = configuration(store)
     if cfg:
-        paper_strategy(cfg["strategy_id"])
+        configured_strategy(cfg)
     a = approval(store)
     if p["state"] != "prepared":
         raise ResearchError(
@@ -1621,7 +1648,7 @@ def resume(store):
         raise ResearchError(
             "Wait for the pending broker cancellation check before resuming."
         )
-    paper_strategy(cfg["strategy_id"])
+    configured_strategy(cfg)
     store.set_preference("paper_config", {**cfg, "paused": False})
     return configuration(store)
 

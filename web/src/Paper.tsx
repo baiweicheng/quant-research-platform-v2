@@ -12,6 +12,7 @@ import {
   PeriodPicker,
 } from "./components";
 import { SignalAudit } from "./Fundamentals";
+import { DEFAULT_STOCK_CAP_PERCENT, MAX_PORTFOLIO_POSITIONS } from "./types";
 import type {
   AccountCash,
   Decision,
@@ -158,6 +159,7 @@ type PaperState = {
   catch_up?: { decision_session: string; execute_session: string } | null;
   weekly_recovery?: { plan_id: string; execute_session: string } | null;
   archived_strategy?: string | null;
+  settings_issue?: string | null;
   hidden_strategy?: boolean;
   snapshot?: PaperSnapshot | null;
   approval?: {
@@ -371,9 +373,11 @@ export function PaperWeekly({ onPortfolio }: { onPortfolio: () => void }) {
         <Badge tone="light">
           {data?.archived_strategy
             ? "Archived strategy"
-            : cfg?.paused
-              ? "Paused"
-              : (cfg?.mode ?? "Set up")}
+            : data?.settings_issue
+              ? "Update settings"
+              : cfg?.paused
+                ? "Paused"
+                : (cfg?.mode ?? "Set up")}
         </Badge>
       </div>
       <h2>{monthly ? "Month-end paper review" : "Weekly paper review"}</h2>
@@ -393,26 +397,31 @@ export function PaperWeekly({ onPortfolio }: { onPortfolio: () => void }) {
           className="button light"
           disabled={act.isPending}
           onClick={() =>
-            cfg && !data?.archived_strategy && !reviewExisting
+            cfg &&
+            !data?.archived_strategy &&
+            !data?.settings_issue &&
+            !reviewExisting
               ? act.mutate({
                   path: catchUp ? "/actions/catch-up" : "/actions/prepare",
                 })
               : onPortfolio()
           }
         >
-          {data?.weekly_recovery
-            ? "Review remaining trades"
-            : reviewExisting
-              ? "Review current paper plan"
-              : data?.archived_strategy
-                ? "Choose a paper strategy"
-                : cfg
-                  ? catchUp
-                    ? "Prepare month-end catch-up"
-                    : monthly
-                      ? "Prepare month-end paper review"
-                      : "Prepare weekly paper review"
-                  : "Set up paper trading"}
+          {data?.settings_issue
+            ? "Update Paper settings"
+            : data?.weekly_recovery
+              ? "Review remaining trades"
+              : reviewExisting
+                ? "Review current paper plan"
+                : data?.archived_strategy
+                  ? "Choose a paper strategy"
+                  : cfg
+                    ? catchUp
+                      ? "Prepare month-end catch-up"
+                      : monthly
+                        ? "Prepare month-end paper review"
+                        : "Prepare weekly paper review"
+                    : "Set up paper trading"}
           <ArrowRight size={16} />
         </button>
         <button className="text-link" onClick={onPortfolio}>
@@ -441,7 +450,9 @@ export default function PaperWorkspace({ state }: { state: State }) {
   const monthly = data?.frequency === "monthly";
   const catchUp = data?.catch_up;
   const archivedStrategy = data?.archived_strategy;
-  const canResume = cfg?.paused && !archivedStrategy;
+  const settingsIssue = data?.settings_issue;
+  const canPrepare = !archivedStrategy && !settingsIssue;
+  const canResume = cfg?.paused && canPrepare;
   const snap = data?.snapshot;
   const cash = usePaperCash(snap);
   const accountCash = cash.balance?.cash;
@@ -477,7 +488,7 @@ export default function PaperWorkspace({ state }: { state: State }) {
   const ack = !!p && acknowledgedPlan === p.id;
   const planArchived =
     p && !state.strategies.some((s) => s.id === p.strategy.id);
-  const canUsePlan = !archivedStrategy && !planArchived;
+  const canUsePlan = canPrepare && !planArchived;
   const latest = data?.plans?.[0];
   const weeklyRecovery = data?.weekly_recovery;
   const adjustment = data?.fill_check?.adjustment_review;
@@ -667,7 +678,7 @@ export default function PaperWorkspace({ state }: { state: State }) {
           </button>
         </Notice>
       )}
-      {!archivedStrategy && (weeklyRecovery || !!unfinished?.length) && (
+      {canPrepare && (weeklyRecovery || !!unfinished?.length) && (
         <Notice>
           {weeklyRecovery
             ? `Some weekly instructions remain unfinished. Prepare a new review for ${shortDate(weeklyRecovery.execute_session)} using current holdings and prices. The new review requires your approval.`
@@ -825,6 +836,7 @@ export default function PaperWorkspace({ state }: { state: State }) {
               settings to prepare new paper reviews or orders.
             </Notice>
           )}
+          {settingsIssue && <Notice>{settingsIssue}</Notice>}
           {!cfg || editing ? (
             <form className="form" onSubmit={save} key={cfg?.hash ?? "new"}>
               <label>
@@ -911,9 +923,12 @@ export default function PaperWorkspace({ state }: { state: State }) {
                     type="number"
                     name="positions"
                     min="1"
-                    max="100"
+                    max={MAX_PORTFOLIO_POSITIONS}
                     required
-                    defaultValue={cfg?.policy.positions ?? 25}
+                    defaultValue={Math.min(
+                      Number(cfg?.policy.positions ?? MAX_PORTFOLIO_POSITIONS),
+                      MAX_PORTFOLIO_POSITIONS,
+                    )}
                   />
                 </label>
                 <label>
@@ -925,7 +940,11 @@ export default function PaperWorkspace({ state }: { state: State }) {
                     max="100"
                     step="0.1"
                     required
-                    defaultValue={Number(cfg?.policy.max_weight ?? 0.05) * 100}
+                    defaultValue={
+                      cfg
+                        ? Number(cfg.policy.max_weight) * 100
+                        : DEFAULT_STOCK_CAP_PERCENT
+                    }
                   />
                 </label>
                 <label>
@@ -956,11 +975,11 @@ export default function PaperWorkspace({ state }: { state: State }) {
                 </label>
               </div>
               <p className="field-hint">
-                Suggested initial policy: 25 names, 5% per stock, 25% per sector
-                and 5% cash. Saving settings does not approve a strategy. Paper
-                margin funding permits a simulated debit; no shorts or
-                extended-hours orders. Target limits are not relaxed to force
-                investment.
+                Suggested initial policy: {MAX_PORTFOLIO_POSITIONS} stocks,{" "}
+                {DEFAULT_STOCK_CAP_PERCENT}% per stock, 25% per sector and 5%
+                cash. Saving settings does not approve a strategy. Paper margin
+                funding permits a simulated debit; no shorts or extended-hours
+                orders. Target limits are not relaxed to force investment.
               </p>
               <Notice>
                 Broker-staged Market DAY orders execute in the next regular
@@ -1069,7 +1088,7 @@ export default function PaperWorkspace({ state }: { state: State }) {
           )}
         </div>
       </section>
-      {cfg && !archivedStrategy && !data?.approval && (
+      {cfg && canPrepare && !data?.approval && (
         <Approval
           key={cfg.hash}
           cfg={cfg}
@@ -1109,7 +1128,9 @@ export default function PaperWorkspace({ state }: { state: State }) {
               <button
                 className="button"
                 disabled={
-                  action.isPending || data?.fill_check?.status === "checking"
+                  !!settingsIssue ||
+                  action.isPending ||
+                  data?.fill_check?.status === "checking"
                 }
                 onClick={() =>
                   action.mutate({

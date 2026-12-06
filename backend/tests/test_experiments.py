@@ -13,6 +13,7 @@ from aperture.domain import (
     Dataset,
     Policy,
     ResearchError,
+    backtest_policy,
     strategy,
 )
 from aperture.experiments import create, enqueue, history, protocol, trial
@@ -129,16 +130,16 @@ def test_archived_strategy_is_unavailable_to_research_and_queued_jobs(
 
 
 @pytest.mark.parametrize(
-    ("identifier", "positions"),
+    "identifier",
     [
-        ("liquidity_payout_balance", "75"),
-        ("cash_backed_sector_leaders", "25"),
-        ("balance_sheet_and_stable_liquidity", "75"),
-        ("diversified_earnings_size", "25"),
+        "liquidity_payout_balance",
+        "cash_backed_sector_leaders",
+        "balance_sheet_and_stable_liquidity",
+        "diversified_earnings_size",
     ],
 )
 def test_qualified_recipes_freeze_registered_validation_inputs(
-    experiment, monkeypatch, identifier, positions
+    experiment, monkeypatch, identifier
 ):
     store, dataset, data = experiment
     monkeypatch.setattr("aperture.experiments.research_dataset", lambda *_: dataset)
@@ -161,7 +162,8 @@ def test_qualified_recipes_freeze_registered_validation_inputs(
         assert frozen["coverage_mode"] == "strict"
         assert frozen["dividend_model"] == "ex_date"
         assert frozen["policy"]["slippage_bps"] == "15"
-        assert frozen["policy"]["positions"] == positions
+        assert frozen["policy"]["positions"] == "20"
+        assert frozen["policy"]["max_weight"] == "0.06"
         assert frozen["holdout_state"] == "locked"
     assert not store.jobs()
 
@@ -175,7 +177,10 @@ def test_revised_strategy_rejects_old_protocol_before_releasing_holdout(
     with monkeypatch.context() as previous:
         recipe = strategy(identifier)
         previous.setitem(recipe, "version", "1.0.0")
-        previous.setitem(recipe, "research_positions", 80)
+        previous.setattr(
+            "aperture.experiments.backtest_policy",
+            lambda profile: backtest_policy(profile, positions=80),
+        )
         old = create(store, {**data, "strategy_id": identifier})
         job = enqueue(store, old["id"], "development")
     with store.connect() as db:
@@ -262,7 +267,9 @@ def test_hidden_research_history_stays_saved_and_holds_reserved_dates(experiment
 def test_protocol_dates_frozen_disjoint_folds_and_fingerprint(experiment):
     store, ds, data = experiment
     p = create(store, data)
-    assert p["source_digest"] == ds.digest and p["strategy"]["version"] == "1.0.0"
+    assert p["source_digest"] == ds.digest
+    assert p["strategy"]["version"] == "1.1.0"
+    assert p["policy"]["positions"] == "20"
     assert p["holdout_state"] == "locked" and p["prior_exposures"] == []
     assert len(p["fingerprint"]) == 64
     assert p["folds"][0]["train_end"] < p["folds"][0]["start"]

@@ -110,7 +110,9 @@ def test_weekly_income_uses_only_completed_prices_and_public_filings(
         periodic_income={"1": [report, filed_today]},
     )
     tracker = model(ds)
-    ranked, _, targets, _, audit = tracker.decision(day, Policy())
+    ranked, _, targets, _, audit = tracker.decision(
+        day, Policy(max_weight=Decimal("0.05"))
+    )
     assert ranked[0].components["accession"] == "old"
     assert targets.keys() == {"A"}
     assert Decimal("0.049999999") <= targets["A"] <= Decimal("0.05")

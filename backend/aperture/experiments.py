@@ -162,11 +162,7 @@ def create(store: Store, data: dict) -> dict:
         "engine_version": __version__,
         "policy": {
             key: str(value)
-            for key, value in vars(
-                backtest_policy(
-                    cost_profile, positions=recipe.get("research_positions", 25)
-                )
-            ).items()
+            for key, value in vars(backtest_policy(cost_profile)).items()
         },
         "folds": folds,
         "protocol_version": "chronological-v1",
@@ -329,9 +325,12 @@ def execute(store: Store, job: dict, progress) -> dict:
             "The frozen dataset changed. Create a new protocol; saved results remain available."
         )
     phase = job["payload"]["phase"]
-    policy = backtest_policy(
-        p.get("cost_profile", "standard"),
-        positions=recipe.get("research_positions", 25),
+    policy = replace(
+        backtest_policy(
+            p.get("cost_profile", "standard"),
+            positions=int(p["policy"]["positions"]),
+        ),
+        max_weight=decimal(p["policy"]["max_weight"]),
     )
     regular = recipe.get("frequency", "weekly")
     alternative = "weekly" if regular == "monthly" else "monthly"

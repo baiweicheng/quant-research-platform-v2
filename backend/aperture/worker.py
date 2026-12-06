@@ -15,7 +15,6 @@ from .domain import (
     ResearchError,
     backtest_policy,
     decimal,
-    paper_strategy,
     runnable_strategy,
 )
 from .ingest import practice_dataset
@@ -61,6 +60,7 @@ def execute(store: Store, job: dict):
             approval,
             cancel_pending,
             configuration,
+            configured_strategy,
             plan,
             preparation_window,
             prepare,
@@ -68,7 +68,7 @@ def execute(store: Store, job: dict):
         )
 
         if job["kind"] == "paper_prepare" and (cfg := configuration(store)):
-            recipe = paper_strategy(cfg["strategy_id"])
+            recipe = configured_strategy(cfg)
             if not payload.get("recover_from") and (
                 "decision_session" in payload
                 or recipe.get("frequency")
@@ -262,8 +262,6 @@ def execute(store: Store, job: dict):
     recipe = runnable_strategy(identifier)
     dataset = research_dataset(store, payload["dataset_id"], recipe)
     update(5, "Validating immutable inputs")
-    positions = recipe.get("research_positions", 25)
-    policy = Policy(positions=positions)
     if job["kind"] == "backtest":
         body = run(
             dataset,
@@ -271,14 +269,13 @@ def execute(store: Store, job: dict):
             date.fromisoformat(payload["start"]),
             date.fromisoformat(payload["end"]),
             decimal(payload["capital"]),
-            backtest_policy(
-                payload.get("cost_profile", "standard"), positions=positions
-            ),
+            backtest_policy(payload.get("cost_profile", "standard")),
             progress=update,
             dividend_model=payload.get("dividend_model"),
             coverage_mode=payload.get("coverage_mode", "strict"),
         )
     elif job["kind"] == "review":
+        policy = Policy()
         latest = calendar.latest_complete()
         end = max(bar.session for rows in dataset.bars.values() for bar in rows)
         if end != latest:

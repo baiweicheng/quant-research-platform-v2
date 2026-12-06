@@ -1,6 +1,6 @@
 # Reproducible research validation
 
-Research → Validation freezes a hypothesis, one strategy version, an immutable dataset fingerprint, engine version, capital and allocation policy. Keep at least 252 development sessions and 63 final-test sessions, with earlier signal warm-up history in the same snapshot. A meaningful hypothesis is recorded before the final result.
+Research → Validation freezes a hypothesis, one strategy version, an immutable dataset fingerprint, engine version, capital and allocation policy. New protocols use at most 20 stocks in the combined portfolio, with a 6% stock cap, 25% sector cap and 2% target cash floor. Keep at least 252 development sessions and 63 final-test sessions, with earlier signal warm-up history in the same snapshot. A meaningful hypothesis is recorded before the final result.
 
 The eight development trials cover the full development baseline, three consecutive forward evaluation windows with expanding prior history, a 10 bps increase in base slippage with the same fee allowance and order-size adjustment, a 3% stock cap, 15 positions, and an alternate rebalance schedule. The baseline and final test use the recipe's own cadence. The alternate is monthly for weekly recipes and weekly for Profitable Liquidity Leaders. Forward windows keep the recipe fixed and begin from cash. All runs retain curves, fills, historical decisions, filing components and exclusions. Inspect and export each trial with the same chart periods and audit as ordinary backtests.
 
