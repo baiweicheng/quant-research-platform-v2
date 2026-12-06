@@ -30,6 +30,8 @@ from .domain import (
     ZERO,
     Policy,
     ResearchError,
+    allocation_limits,
+    check_target_count,
     decimal,
     paper_strategy,
     strategy,
@@ -106,6 +108,11 @@ def configuration_issue(cfg, recipe):
     if int(cfg["policy"]["positions"]) > MAX_PORTFOLIO_POSITIONS:
         return (
             f"Edit Paper settings to use at most {MAX_PORTFOLIO_POSITIONS} positions, "
+            "then obtain fresh approval."
+        )
+    if allocation_limits(policy_from(cfg["policy"])) != allocation_limits():
+        return (
+            "Save Paper settings to use the shared Research allocation policy, "
             "then obtain fresh approval."
         )
     if cfg["strategy_version"] != recipe["version"]:
@@ -197,9 +204,9 @@ def save_configuration(store, data):
         raise ResearchError(
             f"Choose at most {MAX_PORTFOLIO_POSITIONS} paper positions."
         )
-    if not decimal(".01") <= policy.cash_reserve <= decimal(".5"):
+    if allocation_limits(policy) != allocation_limits():
         raise ResearchError(
-            "For paper execution keep a cash reserve between 1% and 50%."
+            "Paper uses the shared Research allocation policy. Reload Paper settings and save again."
         )
     if not decimal(".001") <= decimal(data["max_drift"]) <= decimal(".05"):
         raise ResearchError("Choose a maximum price change between 0.1% and 5%.")
@@ -273,7 +280,10 @@ def save_configuration(store, data):
     body = {
         "strategy_id": recipe["id"],
         "strategy_version": recipe["version"],
-        "policy": {k: str(v) for k, v in vars(policy).items()},
+        "policy": {
+            **{k: str(v) for k, v in vars(policy).items()},
+            **allocation_limits(policy),
+        },
         "max_drift": str(decimal(data["max_drift"])),
         "symbols": symbols,
         "data_start": str(start),
@@ -325,7 +335,7 @@ def approval(store, cfg=None, snapshot=None):
 def apply_membership_update(store):
     cfg = configuration(store)
     if cfg:
-        paper_strategy(cfg["strategy_id"])
+        configured_strategy(cfg)
     pending = store.preference("paper_membership_update")
     current = store.membership("current", include_paper=True)
     if (
@@ -1363,6 +1373,7 @@ def prepare(store, job, progress, broker):
             raise ResearchError(
                 f"{recipe['name']} found no verified targets and required inputs are unavailable. Refresh market and SEC data and review coverage before preparing a rebalance."
             )
+    check_target_count(targets, policy_from(cfg["policy"]))
     excluded.extend(preparation_exclusions)
     changes = []
     for symbol in sorted(set(held) | set(targets)):

@@ -164,6 +164,7 @@ def test_qualified_recipes_freeze_registered_validation_inputs(
         assert frozen["policy"]["slippage_bps"] == "15"
         assert frozen["policy"]["positions"] == "20"
         assert frozen["policy"]["max_weight"] == "0.06"
+        assert frozen["policy"]["cash_reserve"] == "0.03"
         assert frozen["holdout_state"] == "locked"
     assert not store.jobs()
 
@@ -268,7 +269,7 @@ def test_protocol_dates_frozen_disjoint_folds_and_fingerprint(experiment):
     store, ds, data = experiment
     p = create(store, data)
     assert p["source_digest"] == ds.digest
-    assert p["strategy"]["version"] == "1.1.0"
+    assert p["strategy"]["version"] == "1.2.0"
     assert p["policy"]["positions"] == "20"
     assert p["holdout_state"] == "locked" and p["prior_exposures"] == []
     assert len(p["fingerprint"]) == 64
@@ -276,6 +277,23 @@ def test_protocol_dates_frozen_disjoint_folds_and_fingerprint(experiment):
     assert all(a["end"] < b["start"] for a, b in zip(p["folds"], p["folds"][1:]))
     assert p["folds"][-1]["end"] < p["holdout_start"]
     assert protocol(Store(store.path), p["id"]) == p
+
+
+def test_backtest_rejects_an_oversized_recipe_output(experiment, monkeypatch):
+    _, dataset, data = experiment
+    monkeypatch.setattr(
+        "aperture.backtest.target_weights",
+        lambda *args, **kwargs: ({f"S{i}": D(".04") for i in range(21)}, []),
+    )
+    with pytest.raises(ResearchError, match="more than 20 stocks"):
+        run(
+            dataset,
+            data["strategy_id"],
+            date.fromisoformat(data["start"]),
+            date(2023, 3, 1),
+            D(100_000),
+            backtest_policy(),
+        )
 
 
 def test_holdout_guards_other_snapshots_and_all_api_backtests(experiment):

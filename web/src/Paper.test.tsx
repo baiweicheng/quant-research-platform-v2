@@ -11,6 +11,12 @@ import { afterEach, expect, it, vi } from "vitest";
 import PaperWorkspace from "./Paper";
 import type { State } from "./types";
 const state = {
+  allocation_policy: {
+    positions: "20",
+    max_weight: "0.06",
+    sector_cap: "0.25",
+    cash_reserve: "0.03",
+  },
   strategies: [{ id: "momentum", version: "1.0.0", name: "Momentum" }],
 } as State;
 const cfg = {
@@ -80,15 +86,18 @@ it("defaults to manual and saves exact policy and dates without activation", asy
     screen.getByRole("button", { name: "Save paper settings" }),
   );
   const request = fetch.mock.calls.find((c) => c[0] === "/api/paper/config");
-  expect(JSON.parse(request![1].body)).toMatchObject({
+  const settings = JSON.parse(request![1].body);
+  expect(settings).toMatchObject({
     mode: "manual",
     data_start: "2023-01-03",
-    positions: 20,
-    max_weight: "0.06",
-    cash_reserve: "0.05",
     execution: "broker_market",
     universe: "custom",
   });
+  expect(settings).not.toHaveProperty("cash_reserve");
+  expect(settings).not.toHaveProperty("positions");
+  expect(
+    screen.getByText(/up to 20 stocks.*3% cash floor/i),
+  ).toBeInTheDocument();
   expect(fetch.mock.calls.some((c) => String(c[0]).includes("/approval"))).toBe(
     false,
   );

@@ -6,6 +6,12 @@ import { TaskDialog } from "./dialogs";
 import type { State } from "./types";
 
 const state: State = {
+  allocation_policy: {
+    positions: "20",
+    max_weight: "0.06",
+    sector_cap: "0.25",
+    cash_reserve: "0.03",
+  },
   version: "test",
   datasets: [
     {

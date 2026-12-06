@@ -1,6 +1,6 @@
 # Balance Sheet and Stable Liquidity
 
-Balance Sheet and Stable Liquidity v1.1.0 is a research strategy for dated S&P 500 membership. It allocates one third each to three stock baskets with different selection rules. All baskets require positive comparable net income from an original 10-Q or 10-K filed before the decision and within the previous 150 days. Issuers need 253 timely price sessions through the close and at least ten positive-volume sessions in the latest 20.
+Balance Sheet and Stable Liquidity v1.2.0 is a research strategy for dated S&P 500 membership. It allocates one third each to three stock baskets with different selection rules. All baskets require positive comparable net income from an original 10-Q or 10-K filed before the decision and within the previous 150 days. Issuers need 253 timely price sessions through the close and at least ten positive-volume sessions in the latest 20.
 
 | Basket | Screen and rank |
 | --- | --- |
@@ -10,7 +10,7 @@ Balance Sheet and Stable Liquidity v1.1.0 is a research strategy for dated S&P 5
 
 Each basket keeps the most liquid eligible listing per issuer. A rank credit of 8 percentile points in cash reserves and 10 points in the other baskets helps retain prior selections. Each sleeve selects up to 25 issuers and up to six per sector. Its weights scale with median dollar turnover raised to the power 0.35, subject to the portfolio limits. An issuer with a missing required input is unavailable to that sleeve.
 
-Aperture combines the proposals and merges share classes to the listing with the highest proposed weight. Version 1.1.0 selects up to 20 stocks by combined proposed weight, using eligible stocks from sectors with available capacity when needed. It reallocates the available budget across the selected names when the stock count clips the combined basket. Issuers are capped at 6%, sectors at 25%, and the target cash floor is 2%. A continuing position can retain its current close weight within 15 basis points of target when the limits allow. Decisions are weekly after the close, and fills are modeled at the next regular open.
+Aperture combines the proposals and merges share classes to the listing with the highest proposed weight. Version 1.2.0 selects up to 20 stocks by combined proposed weight, using eligible stocks from sectors with available capacity when needed. It reallocates the available budget across the selected names when the stock count clips the combined basket. Issuers are capped at 6%, sectors at 25%, and the target cash floor is 3%. A continuing position can retain its current close weight within 15 basis points of target when the limits allow. Decisions are weekly after the close, and fills are modeled at the next regular open.
 
 ## v1.0.0 development results
 
@@ -22,4 +22,4 @@ The development dates have been used for earlier research. The strategy uses rec
 
 ## Original v1.0.0 user-owned historical protocol
 
-The protocol specified S&P 500 snapshot `e4e8e404174a4b277f729c75` from January 2, 2024 through November 27, 2026, $100,000 starting capital, Higher costs, Strict coverage and ex-date total-return accounting. The historical comparison required a positive net lead over SPY and no more than 10% benchmark-relative drawdown. Earlier strategies were evaluated on these historical dates. A new protocol in Aperture freezes v1.1.0.
+The protocol specified S&P 500 snapshot `e4e8e404174a4b277f729c75` from January 2, 2024 through November 27, 2026, $100,000 starting capital, Higher costs, Strict coverage and ex-date total-return accounting. The historical comparison required a positive net lead over SPY and no more than 10% benchmark-relative drawdown. Earlier strategies were evaluated on these historical dates. A new protocol in Aperture freezes v1.2.0.

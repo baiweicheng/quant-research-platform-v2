@@ -19,6 +19,7 @@ from .domain import (
     Policy,
     Portfolio,
     ResearchError,
+    check_target_count,
     decimal,
     strategy,
 )
@@ -427,6 +428,7 @@ def run(
                     policy,
                     weight_by_liquidity=uses_liquidity_weights(recipe, ranked),
                 )
+            check_target_count(targets, policy)
             if decision_scope:
                 active = eligible(dataset, day) & decision_scope
                 for entry in excluded:

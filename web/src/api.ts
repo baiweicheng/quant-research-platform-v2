@@ -1,4 +1,12 @@
-import type { Dataset } from "./types";
+import type { AllocationPolicy, Dataset } from "./types";
+
+export function allocationPolicySummary(policy: AllocationPolicy) {
+  const format = new Intl.NumberFormat("en-US", {
+    style: "percent",
+    maximumFractionDigits: 2,
+  });
+  return `Up to ${policy.positions} stocks, a ${format.format(Number(policy.max_weight))} stock cap, a ${format.format(Number(policy.sector_cap))} sector cap and a ${format.format(Number(policy.cash_reserve))} cash floor.`;
+}
 
 export function datasetLabel(dataset: Dataset, all: Dataset[]) {
   if (all.filter((d) => d.name === dataset.name).length < 2)

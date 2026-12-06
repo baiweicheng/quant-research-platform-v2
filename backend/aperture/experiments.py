@@ -331,6 +331,8 @@ def execute(store: Store, job: dict, progress) -> dict:
             positions=int(p["policy"]["positions"]),
         ),
         max_weight=decimal(p["policy"]["max_weight"]),
+        sector_cap=decimal(p["policy"]["sector_cap"]),
+        cash_reserve=decimal(p["policy"]["cash_reserve"]),
     )
     regular = recipe.get("frequency", "weekly")
     alternative = "weekly" if regular == "monthly" else "monthly"

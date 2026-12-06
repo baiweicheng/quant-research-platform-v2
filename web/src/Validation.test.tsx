@@ -5,6 +5,12 @@ import { afterEach, expect, it, vi } from "vitest";
 import Validation from "./Validation";
 import type { State } from "./types";
 const state = {
+  allocation_policy: {
+    positions: "20",
+    max_weight: "0.06",
+    sector_cap: "0.25",
+    cash_reserve: "0.03",
+  },
   datasets: [
     { id: "d", name: "Prices", start: "2022-01-03", end: "2026-11-02" },
   ],

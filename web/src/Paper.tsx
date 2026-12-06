@@ -1,7 +1,14 @@
 import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Download, RefreshCw, ShieldCheck } from "lucide-react";
-import { api, download, money, percent, shortDate } from "./api";
+import {
+  allocationPolicySummary,
+  api,
+  download,
+  money,
+  percent,
+  shortDate,
+} from "./api";
 import {
   Badge,
   DisclosureCard,
@@ -12,7 +19,6 @@ import {
   PeriodPicker,
 } from "./components";
 import { SignalAudit } from "./Fundamentals";
-import { DEFAULT_STOCK_CAP_PERCENT, MAX_PORTFOLIO_POSITIONS } from "./types";
 import type {
   AccountCash,
   Decision,
@@ -541,10 +547,6 @@ export default function PaperWorkspace({ state }: { state: State }) {
           .split(/[\s,]+/)
           .filter(Boolean),
         data_start: f.get("data_start"),
-        positions: Number(f.get("positions")),
-        max_weight: String(Number(f.get("max_weight")) / 100),
-        sector_cap: String(Number(f.get("sector_cap")) / 100),
-        cash_reserve: String(Number(f.get("cash_reserve")) / 100),
         max_drift: cfg?.max_drift ?? "0.03",
       },
     });
@@ -916,70 +918,10 @@ export default function PaperWorkspace({ state }: { state: State }) {
                   defaultValue={cfg?.data_start ?? "2016-01-04"}
                 />
               </label>
-              <div className="form-row">
-                <label>
-                  Maximum positions
-                  <input
-                    type="number"
-                    name="positions"
-                    min="1"
-                    max={MAX_PORTFOLIO_POSITIONS}
-                    required
-                    defaultValue={Math.min(
-                      Number(cfg?.policy.positions ?? MAX_PORTFOLIO_POSITIONS),
-                      MAX_PORTFOLIO_POSITIONS,
-                    )}
-                  />
-                </label>
-                <label>
-                  Stock cap (%)
-                  <input
-                    type="number"
-                    name="max_weight"
-                    min="0.1"
-                    max="100"
-                    step="0.1"
-                    required
-                    defaultValue={
-                      cfg
-                        ? Number(cfg.policy.max_weight) * 100
-                        : DEFAULT_STOCK_CAP_PERCENT
-                    }
-                  />
-                </label>
-                <label>
-                  Sector cap (%)
-                  <input
-                    type="number"
-                    name="sector_cap"
-                    min="0.1"
-                    max="100"
-                    step="0.1"
-                    required
-                    defaultValue={Number(cfg?.policy.sector_cap ?? 0.25) * 100}
-                  />
-                </label>
-                <label>
-                  Cash reserve (%)
-                  <input
-                    type="number"
-                    name="cash_reserve"
-                    min="1"
-                    max="50"
-                    step="0.1"
-                    required
-                    defaultValue={
-                      Number(cfg?.policy.cash_reserve ?? 0.05) * 100
-                    }
-                  />
-                </label>
-              </div>
               <p className="field-hint">
-                Suggested initial policy: {MAX_PORTFOLIO_POSITIONS} stocks,{" "}
-                {DEFAULT_STOCK_CAP_PERCENT}% per stock, 25% per sector and 5%
-                cash. Saving settings does not approve a strategy. Paper margin
-                funding permits a simulated debit; no shorts or extended-hours
-                orders. Target limits are not relaxed to force investment.
+                <strong>Shared Research and Paper allocation policy</strong>
+                <br />
+                {allocationPolicySummary(state.allocation_policy)}
               </p>
               <Notice>
                 Broker-staged Market DAY orders execute in the next regular

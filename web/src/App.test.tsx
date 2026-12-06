@@ -18,6 +18,12 @@ function ConnectedSignalAudit(props: React.ComponentProps<typeof SignalAudit>) {
   );
 }
 const state: State = {
+  allocation_policy: {
+    positions: "20",
+    max_weight: "0.06",
+    sector_cap: "0.25",
+    cash_reserve: "0.03",
+  },
   version: "0.1.0",
   datasets: [],
   strategies: [

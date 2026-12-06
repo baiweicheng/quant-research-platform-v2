@@ -46,7 +46,7 @@ def test_aggregate_caps_apply_to_merged_sectors_and_retention():
 
 def test_current_recipe_is_available_for_research_only():
     recipe = strategy(STRATEGY_ID)
-    assert recipe["version"] == "1.1.0"
+    assert recipe["version"] == "1.2.0"
     assert recipe["validation_inputs"] == {
         "cost_profile": "higher",
         "coverage_mode": "strict",
@@ -66,4 +66,4 @@ def test_capped_blend_redistributes_and_can_select_an_unsaturated_sector():
     }
     policy = Policy(positions=2, max_weight=Decimal(".55"), sector_cap=Decimal(".55"))
     _, targets, _ = _blend_targets(results, policy, {})
-    assert targets == {"AAA": Decimal(".55"), "CCC": Decimal(".43")}
+    assert targets == {"AAA": Decimal(".55"), "CCC": Decimal(".42")}

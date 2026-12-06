@@ -264,9 +264,9 @@ def paper(tmp_path, monkeypatch):
             "symbols": ["AAPL", "MSFT", "SPY"],
             "data_start": "2025-01-02",
             "positions": 20,
-            "max_weight": ".05",
+            "max_weight": ".06",
             "sector_cap": ".25",
-            "cash_reserve": ".02",
+            "cash_reserve": ".03",
             "max_drift": ".03",
         },
     )
@@ -303,7 +303,7 @@ def test_readonly_preparation_does_not_approve_or_submit(paper):
     assert not broker.submissions and approval(store) is None
     with pytest.raises(ResearchError, match="matching paper strategy"):
         schedule(store, p["id"])
-    assert sum(D(t["weight"]) for t in p["targets"]) == D(".10")
+    assert sum(D(t["weight"]) for t in p["targets"]) == D(".12")
     assert plan(Store(store.path), p["id"])["source_digest"] == "fixture-digest"
 
 
@@ -325,8 +325,8 @@ def test_full_manual_cycle_cash_caps_and_restart_no_duplicates(paper):
         and o["extended_hours"] is False
         for o in broker.submissions
     )
-    assert all(D(o["qty"]) * D(o["limit_price"]) <= D(5000) for o in broker.submissions)
-    assert broker.cash >= D(2000)
+    assert all(D(o["qty"]) * D(o["limit_price"]) <= D(6000) for o in broker.submissions)
+    assert broker.cash >= D(3000)
     tick(store, AT, broker)
     assert len(broker.submissions) == 2
 
@@ -530,6 +530,10 @@ def test_monthly_paper_recipes_preserve_strategy_weights_and_approval(
         ], []
 
     monkeypatch.setattr("aperture.paper.rank", ranked)
+    monkeypatch.setattr(
+        "aperture.domain.DEFAULT_ALLOCATION_POLICY",
+        Policy(max_weight=D(".6"), sector_cap=D(".4")),
+    )
     cfg = save_configuration(
         store,
         {
@@ -717,6 +721,10 @@ def test_weekly_paper_review_uses_model_weights_and_pinned_filings(
     )
     saved = store.save_dataset(ds, b"weekly paper inputs", [])
     monkeypatch.setattr("aperture.bundles.download", lambda *a, **kw: saved)
+    monkeypatch.setattr(
+        "aperture.domain.DEFAULT_ALLOCATION_POLICY",
+        Policy(max_weight=D(".65"), sector_cap=D(".8")),
+    )
     cfg = save_configuration(
         store,
         {
@@ -1229,9 +1237,9 @@ def test_catch_up_ranks_historical_sp500_and_rechecks_current_eligibility(
     )
     view = plan(store, outcome["plan_id"])
     assert [(t["symbol"], D(t["weight"])) for t in view["targets"]] == [
-        ("AAPL", D(".05"))
+        ("AAPL", D(".06"))
     ]
-    assert D(view["cash_weight"]) == D(".95")
+    assert D(view["cash_weight"]) == D(".94")
     assert view["excluded"][0]["symbol"] == "MSFT"
 
 
@@ -1356,6 +1364,7 @@ def test_paper_rejects_oversized_settings_and_preserves_legacy_approval(paper):
         assert response.status_code == 200
         assert response.json()["policy"]["positions"] == "20"
         assert response.json()["policy"]["max_weight"] == "0.06"
+        assert response.json()["policy"]["cash_reserve"] == "0.03"
         assert client.get("/api/paper").json()["settings_issue"] is None
     assert approval(store, cfg) == allowed
     assert not broker.submissions
@@ -1597,16 +1606,16 @@ def test_hand_calculated_preview_and_limit_order_round_down_to_cash_bound(paper)
     store, broker, _ = paper
     p = prepared(paper)
     first = p["changes"][0]
-    assert first["reference_price"] == "100" and first["quantity"] == "49.950000"
-    assert first["max_notional"] == "4995.00"
+    assert first["reference_price"] == "100" and first["quantity"] == "59.940000"
+    assert first["max_notional"] == "5994.00"
     allow(store)
     schedule(store, p["id"])
     tick(store, AT, broker)
     request = broker.submissions[0]
     assert request["limit_price"] == "100.10"
-    assert request["qty"] == "49.900099"
-    # 49.900099 shares at $100.10 cost exactly $4,994.9999099; cash is never borrowed.
-    assert broker.cash == D("95005.0000901")
+    assert request["qty"] == "59.880119"
+    # 59.880119 shares at $100.10 cost $5,993.9999119.
+    assert broker.cash == D("94006.0000881")
 
 
 def test_market_closing_during_pricing_prevents_queued_next_day_order(paper):
@@ -1635,8 +1644,8 @@ def test_paper_cash_and_name_limits_across_capital_and_price_changes(
         tick(store, AT, broker)
     assert plan(store, p["id"])["state"] == "complete"
     equity = broker.cash + sum((q * 100 for q in broker.held.values()), D(0))
-    assert broker.cash >= D(cash) * D(".02")
-    assert all(q * 100 / equity <= D(".05") for q in broker.held.values())
+    assert broker.cash >= D(cash) * D(".03")
+    assert all(q * 100 / equity <= D(".06") for q in broker.held.values())
     for request in broker.submissions:
         preview = next(c for c in p["changes"] if c["symbol"] == request["symbol"])
         assert D(request["qty"]) <= D(preview["quantity"])

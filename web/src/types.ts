@@ -1,6 +1,3 @@
-export const MAX_PORTFOLIO_POSITIONS = 20;
-export const DEFAULT_STOCK_CAP_PERCENT = 6;
-
 export type Strategy = {
   id: string;
   version: string;
@@ -285,6 +282,7 @@ export type ReviewSummary = {
 };
 export type State = {
   version: string;
+  allocation_policy: AllocationPolicy;
   datasets: Dataset[];
   strategies: Strategy[];
   jobs: Job[];
@@ -296,6 +294,12 @@ export type State = {
     mode: string;
     snapshot?: import("./Paper").PaperSnapshot | null;
   };
+};
+export type AllocationPolicy = {
+  positions: string;
+  max_weight: string;
+  sector_cap: string;
+  cash_reserve: string;
 };
 export type AccountCash = {
   account_key: string;

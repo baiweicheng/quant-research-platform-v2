@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, download, percent, points } from "./api";
+import { allocationPolicySummary, api, download, percent, points } from "./api";
 import { Badge, Notice } from "./components";
 import {
   backtestSnapshots,
@@ -9,7 +9,6 @@ import {
 } from "./snapshots";
 import { afterWarmup, ResearchCoverageChoice } from "./dialogs";
 import { RunDetail } from "./Research";
-import { DEFAULT_STOCK_CAP_PERCENT, MAX_PORTFOLIO_POSITIONS } from "./types";
 import type { Metrics, Period, Run, State } from "./types";
 import { DeleteResearchButton } from "./ResearchManager";
 
@@ -261,10 +260,8 @@ export default function Validation({ state }: { state: State }) {
               </div>
               <p className="field-hint">
                 At least 252 development sessions and 63 final-test sessions,
-                plus earlier warm-up history. The research policy allows up to{" "}
-                {MAX_PORTFOLIO_POSITIONS} positions with a{" "}
-                {DEFAULT_STOCK_CAP_PERCENT}% stock cap, a 25% sector cap, and a
-                2% cash reserve.
+                plus earlier warm-up history.{" "}
+                {allocationPolicySummary(state.allocation_policy)}
               </p>
               <button
                 className="button"

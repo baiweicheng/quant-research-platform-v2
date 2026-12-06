@@ -177,7 +177,7 @@ def test_normalization_does_not_split_one_sector_into_several_cap_buckets():
         for i, s in enumerate(ranked)
     ]
     weights, _ = target_weights(ranked, Policy())
-    assert sum(weights.values()) == D("0.98")
+    assert sum(weights.values()) == D("0.97")
     assert max(
         sum((w for s, w in weights.items() if ranked[int(s)].sector == sector), D(0))
         for sector in {s.sector for s in ranked}

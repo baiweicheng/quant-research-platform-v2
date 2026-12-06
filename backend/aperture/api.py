@@ -15,11 +15,14 @@ from . import __version__, annual_income
 
 from .domain import (
     ARCHIVED_STRATEGIES,
+    DEFAULT_CASH_RESERVE,
+    DEFAULT_SECTOR_WEIGHT_CAP,
     DEFAULT_STOCK_WEIGHT_CAP,
     HIDDEN_STRATEGIES,
     MAX_PORTFOLIO_POSITIONS,
     STRATEGIES,
     ResearchError,
+    allocation_limits,
     decimal,
     runnable_strategy,
     strategy,
@@ -105,8 +108,8 @@ class PaperConfigRequest(BaseModel):
         default=MAX_PORTFOLIO_POSITIONS, ge=1, le=MAX_PORTFOLIO_POSITIONS
     )
     max_weight: str = Field(default=str(DEFAULT_STOCK_WEIGHT_CAP), max_length=20)
-    sector_cap: str = Field(default="0.25", max_length=20)
-    cash_reserve: str = Field(default="0.05", max_length=20)
+    sector_cap: str = Field(default=str(DEFAULT_SECTOR_WEIGHT_CAP), max_length=20)
+    cash_reserve: str = Field(default=str(DEFAULT_CASH_RESERVE), max_length=20)
     max_drift: str = Field(default="0.03", max_length=20)
 
 
@@ -186,6 +189,7 @@ def create_app(
             "version": __version__,
             "datasets": [dataset_view(d) for d in store.datasets()],
             "strategies": [s for s in STRATEGIES if s["id"] not in ARCHIVED_STRATEGIES],
+            "allocation_policy": allocation_limits(),
             "jobs": store.jobs(exclude_strategies=HIDDEN_STRATEGIES),
             "runs": store.results("backtest", exclude_strategies=HIDDEN_STRATEGIES),
             "reviews": store.results("review", exclude_strategies=HIDDEN_STRATEGIES),

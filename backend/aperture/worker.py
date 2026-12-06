@@ -14,6 +14,7 @@ from .domain import (
     Policy,
     ResearchError,
     backtest_policy,
+    check_target_count,
     decimal,
     runnable_strategy,
 )
@@ -298,6 +299,7 @@ def execute(store: Store, job: dict):
                 policy,
                 weight_by_liquidity=uses_liquidity_weights(recipe, ranked),
             )
+        check_target_count(targets, policy)
         ranked_by_symbol = {stock.symbol: stock for stock in ranked}
         if identifier in {"quality_value", "value_momentum"} and dataset.metadata.get(
             "fundamentals", {}

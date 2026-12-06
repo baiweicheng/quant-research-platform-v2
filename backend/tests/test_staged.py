@@ -12,7 +12,7 @@ from aperture import calendar
 from aperture.api import create_app
 from aperture.broker import NY, Broker
 from aperture.config import Settings
-from aperture.domain import RankedStock, ResearchError
+from aperture.domain import Policy, RankedStock, ResearchError
 from aperture.paper import (
     configuration,
     orders,
@@ -178,7 +178,7 @@ def test_weekend_batch_is_accepted_without_waiting_for_fills_or_quotes(staged):
     assert p["state"] == "broker_staged"
     assert len(broker.submissions) == 2
     assert len({r["client_order_id"] for r in broker.submissions}) == 2
-    assert all(D(r["notional"]) <= D(4995) for r in broker.submissions)
+    assert all(D(r["notional"]) <= D(5994) for r in broker.submissions)
     assert broker.held == {}
     assert all(o["state"] == "accepted" for o in orders(store))
     assert "may close Aperture" in p["message"]
@@ -260,7 +260,7 @@ def test_next_launch_reconciles_gap_fills_without_any_resubmission_even_revoked(
     assert all(D(o["broker"]["filled_avg_price"]) == D(125) for o in orders(restarted))
     tick(restarted, broker.at, broker)
     assert len(broker.submissions) == 2
-    assert broker.cash == D(90010)
+    assert broker.cash == D(88012)
     assert configuration(restarted)["paused"] is True
 
 
@@ -320,7 +320,6 @@ def test_paper_margin_stages_sales_and_buys_without_waiting_and_reconciles_debit
             "data_start": cfg["data_start"],
             "max_drift": cfg["max_drift"],
             **cfg["policy"],
-            "cash_reserve": ".05",
         },
     )
     monkeypatch.setattr(
@@ -332,7 +331,7 @@ def test_paper_margin_stages_sales_and_buys_without_waiting_and_reconciles_debit
     assert p["state"] == "broker_staged" and len(broker.submissions) == 2
     assert {o["side"] for o in broker.submissions} == {"buy", "sell"}
     assert not p["deferred_buys"]
-    assert D(p["funding"]["reference_cash_after"]) >= D(5000)
+    assert D(p["funding"]["reference_cash_after"]) >= D(3000)
     assert D(p["funding"]["debit_if_buys_fill_first"]) > 0
     # Buy fills while the sell fails: an overnight debit is possible and visible.
     for o in broker.book.values():
@@ -397,6 +396,10 @@ def test_unsubmitted_instructions_expire_at_open_instead_of_catching_up(staged):
 
 def test_pending_broker_buying_power_reservations_are_counted_once(staged, monkeypatch):
     store, broker, cfg = staged
+    monkeypatch.setattr(
+        "aperture.domain.DEFAULT_ALLOCATION_POLICY",
+        Policy(positions=2, max_weight=D(".5"), sector_cap=D(1)),
+    )
     cfg = save_configuration(
         store,
         {
@@ -431,7 +434,7 @@ def test_pending_broker_buying_power_reservations_are_counted_once(staged, monke
     monkeypatch.setattr(broker, "snapshot", snapshot)
     p = approve_and_stage((store, broker, cfg))
     assert p["state"] == "broker_staged"
-    assert sum(D(r["notional"]) for r in broker.submissions) <= D(98000)
+    assert sum(D(r["notional"]) for r in broker.submissions) <= D(97000)
     assert len(broker.submissions) == 2
 
 

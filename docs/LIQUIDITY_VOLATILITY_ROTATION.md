@@ -1,6 +1,6 @@
 # Liquidity and Volatility Rotation
 
-Liquidity and Volatility Rotation v1.1.0 is available for backtests, research allocations and paper selection. It makes a decision after each exchange week's final close and executes at the next regular open. A backtest also makes an initial decision after its first session closes.
+Liquidity and Volatility Rotation v1.2.0 is available for backtests, research allocations and paper selection. It makes a decision after each exchange week's final close and executes at the next regular open. A backtest also makes an initial decision after its first session closes.
 
 In Paper Settings, select the strategy and save the universe and policy. Paper preparation uses reconciled holdings for the incumbent preference. Staging requires the matching strategy approval and, in manual mode, approval of the specific rebalance. [Paper approvals and preparation](PAPER_TRADING.md#approvals-and-rebalance-timing)
 
@@ -12,7 +12,7 @@ Stocks need 253 timely daily bars, including the decision close, and at least te
 
 **Rebound rule.** Use this rule when SPY's total-return level is more than 6.5% below its 252-session average. Rank 126-session SPY beta (40%), negative five-session total log return divided by 63-session daily tracking volatility versus SPY (30%), and recent median dollar volume (30%). Floor tracking volatility at 0.001. Add 0.12 for prior targets. Select up to 25 stocks from the 100 with the highest recent dollar volume and size positions by its square root before caps.
 
-Both rules compute percentile ranks across the eligible set before narrowing to the liquidity pool. Ties in each signal share a percentile. Version 1.1.0 caps the final portfolio at 20 stocks in both states. The portfolio allows one listing per issuer and at most six stocks per sector, with Aperture's 6% target stock cap, 25% target sector cap and 2% target cash reserve. Differences in price between rebalances can move actual exposures away from the targets.
+Both rules compute percentile ranks across the eligible set before narrowing to the liquidity pool. Ties in each signal share a percentile. Version 1.2.0 caps the final portfolio at 20 stocks in both states. The portfolio allows one listing per issuer and at most six stocks per sector, with Aperture's 6% target stock cap, 25% target sector cap and 3% target cash reserve. Differences in price between rebalances can move actual exposures away from the targets.
 
 ## v1.0.0 Higher-cost backtest
 

@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, LoaderCircle } from "lucide-react";
-import { api } from "./api";
+import { allocationPolicySummary, api } from "./api";
 import {
   backtestSnapshots,
   isPaperSnapshot,
@@ -10,7 +10,6 @@ import {
   researchSnapshots,
 } from "./snapshots";
 import { Modal, Notice } from "./components";
-import { DEFAULT_STOCK_CAP_PERCENT, MAX_PORTFOLIO_POSITIONS } from "./types";
 import type { State, Strategy } from "./types";
 
 const BACKTEST_COVERAGE = "strict";
@@ -432,10 +431,9 @@ export function TaskDialog({
           <summary>How this calculation works</summary>
           <p>
             Backtests use each strategy's weekly or month-end decision schedule
-            and model execution at the following session open. Up to{" "}
-            {MAX_PORTFOLIO_POSITIONS} stocks, {DEFAULT_STOCK_CAP_PERCENT}% per
-            stock, 25% per sector, at least 2% cash. When limits prevent
-            investment, the remainder stays in cash.
+            and model execution at the following session open.{" "}
+            {allocationPolicySummary(state.allocation_policy)} When limits
+            prevent investment, the remainder stays in cash.
           </p>
           <p>
             Backtests estimate the liquidity adjustment from order size and
