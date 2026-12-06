@@ -224,6 +224,15 @@ def create(store: Store, data: dict) -> dict:
     return {**body, "holdout_state": "locked"}
 
 
+def _frozen_recipe(p: dict) -> dict:
+    recipe = runnable_strategy(p["strategy_id"])
+    if p["strategy"] != recipe or p["engine_version"] != __version__:
+        raise ResearchError(
+            "The frozen recipe or engine changed. Create a new protocol; saved results remain available."
+        )
+    return recipe
+
+
 def enqueue(
     store: Store, identifier: str, phase: str, acknowledge: bool = False
 ) -> dict:
@@ -241,7 +250,7 @@ def enqueue(
                 "That protocol was deleted. Choose an available protocol."
             )
         p = {**json.loads(current["body"]), "holdout_state": current["holdout_state"]}
-        runnable_strategy(p["strategy_id"])
+        _frozen_recipe(p)
         busy = db.execute(
             "SELECT id FROM jobs WHERE kind='validation' AND state IN ('running','queued') AND json_extract(payload,'$.protocol_id')=?",
             (identifier,),
@@ -313,15 +322,11 @@ def retire(store: Store, identifier: str) -> dict:
 
 def execute(store: Store, job: dict, progress) -> dict:
     p = protocol(store, job["payload"]["protocol_id"])
-    recipe = runnable_strategy(p["strategy_id"])
+    recipe = _frozen_recipe(p)
     ds = research_dataset(store, p["dataset_id"], recipe)
-    if (
-        ds.digest != p["source_digest"]
-        or p["strategy"] != recipe
-        or p["engine_version"] != __version__
-    ):
+    if ds.digest != p["source_digest"]:
         raise ResearchError(
-            "The frozen recipe or engine changed. Create a new protocol; saved results remain available."
+            "The frozen dataset changed. Create a new protocol; saved results remain available."
         )
     phase = job["payload"]["phase"]
     policy = backtest_policy(

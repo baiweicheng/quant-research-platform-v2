@@ -134,7 +134,7 @@ def test_archived_strategy_is_unavailable_to_research_and_queued_jobs(
         ("liquidity_payout_balance", "75"),
         ("cash_backed_sector_leaders", "25"),
         ("balance_sheet_and_stable_liquidity", "75"),
-        ("diversified_earnings_size", "80"),
+        ("diversified_earnings_size", "25"),
     ],
 )
 def test_qualified_recipes_freeze_registered_validation_inputs(
@@ -164,6 +164,33 @@ def test_qualified_recipes_freeze_registered_validation_inputs(
         assert frozen["policy"]["positions"] == positions
         assert frozen["holdout_state"] == "locked"
     assert not store.jobs()
+
+
+def test_revised_strategy_rejects_old_protocol_before_releasing_holdout(
+    experiment, monkeypatch
+):
+    store, dataset, data = experiment
+    identifier = "diversified_earnings_size"
+    monkeypatch.setattr("aperture.experiments.research_dataset", lambda *_: dataset)
+    with monkeypatch.context() as previous:
+        recipe = strategy(identifier)
+        previous.setitem(recipe, "version", "1.0.0")
+        previous.setitem(recipe, "research_positions", 80)
+        old = create(store, {**data, "strategy_id": identifier})
+        job = enqueue(store, old["id"], "development")
+    with store.connect() as db:
+        db.execute("UPDATE jobs SET state='complete' WHERE id=?", (job["id"],))
+
+    path = f"/api/research/protocols/{old['id']}/evaluate"
+    with TestClient(create_app(store.path, None), headers=HEADER) as client:
+        response = client.post(path, json={"phase": "holdout", "acknowledge": True})
+    assert response.status_code == 422
+    assert "frozen recipe or engine changed" in response.json()["detail"]
+    saved = protocol(store, old["id"])
+    assert saved["holdout_state"] == "locked"
+    assert saved["strategy"]["version"] == "1.0.0"
+    assert saved["policy"]["positions"] == "80"
+    assert len(store.jobs()) == 1
 
 
 def test_hidden_research_history_stays_saved_and_holds_reserved_dates(experiment):
