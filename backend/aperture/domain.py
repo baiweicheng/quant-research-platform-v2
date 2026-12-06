@@ -512,7 +512,6 @@ STRATEGIES = [
         "risk": "Qualified on reused pre-2024 development windows under a 6% SPY-relative drawdown cap. Historical validation from January 2024 onward is user-owned.",
         "implemented": True,
         "requires_periodic_income": True,
-        "research_only": True,
         "research_positions": 80,
         "validation_inputs": {
             "cost_profile": "higher",

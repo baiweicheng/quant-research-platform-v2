@@ -33,6 +33,9 @@ from .domain import (
     paper_strategy,
     strategy,
 )
+from .earnings_weighted_diversification import (
+    STRATEGY_ID as EARNINGS_WEIGHTED_DIVERSIFICATION,
+)
 from .operating_efficiency import STRATEGY_ID as OPERATING_EFFICIENCY
 from .periodic_income import load_reports
 from .portfolio import target_weights, uses_liquidity_weights
@@ -884,7 +887,8 @@ def prepare(store, job, progress, broker):
             "Choose the paper strategy, universe and risk policy first."
         )
     recipe = paper_strategy(cfg["strategy_id"])
-    operating_efficiency = recipe["id"] == OPERATING_EFFICIENCY
+    earnings_weighted = recipe["id"] == EARNINGS_WEIGHTED_DIVERSIFICATION
+    uses_close_weights = earnings_weighted or recipe["id"] == OPERATING_EFFICIENCY
     if recipe["version"] != cfg["strategy_version"]:
         raise ResearchError(
             "The strategy implementation version changed. Save new settings and obtain fresh approval."
@@ -907,7 +911,7 @@ def prepare(store, job, progress, broker):
         )
     ensure_account(snap, cfg)
     incumbents = {p["symbol"] for p in snap["positions"]}
-    original_signature = signature(snap) if operating_efficiency else None
+    original_signature = signature(snap) if uses_close_weights else None
     previous = None
     recovery_orders = None
     if recover_from:
@@ -1078,6 +1082,8 @@ def prepare(store, job, progress, broker):
             )
     factor_audit = {}
     model = None
+    sleeve_targets = None
+    retention_equity = None
     weekly = recipe.get("frequency") == "weekly"
     coverage_exclusions = {}
     if weekly:
@@ -1107,6 +1113,7 @@ def prepare(store, job, progress, broker):
         signals = previous["signals"]
         excluded = list(previous["excluded"])
         factor_audit = previous.get("factor_coverage", {})
+        sleeve_targets = previous.get("sleeve_targets")
         notes = (
             [
                 f"Weekly recovery uses targets from {decision} and {latest} closing prices. Only unfinished instructions are considered."
@@ -1152,26 +1159,57 @@ def prepare(store, job, progress, broker):
         model = weekly_model(signal_data, recipe)
         if model is not None:
             options = {}
-            if operating_efficiency:
-                reference_equity = decimal(snap["equity"])
-                if reference_equity <= ZERO or any(
-                    not prices.get(s) for s in incumbents
-                ):
+            if uses_close_weights:
+                if any(not prices.get(s) for s in incumbents):
                     raise ResearchError(
-                        "Positive paper equity and current closing prices for all holdings are required to prepare this review."
+                        "Current closing prices for all holdings are required to prepare this review."
                     )
-                options["current_weights"] = {
-                    p["symbol"]: decimal(p["qty"])
-                    * prices[p["symbol"]]
-                    / reference_equity
+                close_values = {
+                    p["symbol"]: decimal(p["qty"]) * prices[p["symbol"]]
                     for p in snap["positions"]
                 }
+                reference_equity = (
+                    decimal(snap["cash"]) + sum(close_values.values(), ZERO)
+                    if earnings_weighted
+                    else decimal(snap["equity"])
+                )
+                if reference_equity <= ZERO:
+                    raise ResearchError(
+                        "Positive paper equity is required to prepare this review."
+                    )
+                if earnings_weighted:
+                    retention_equity = reference_equity
+                options["current_weights"] = {
+                    symbol: value / reference_equity
+                    for symbol, value in close_values.items()
+                }
+            if earnings_weighted:
+                prior_review = next(
+                    (
+                        p
+                        for p in saved_plans
+                        if p["state"] == "complete"
+                        and p["decision_session"] < str(decision)
+                        and p["config_hash"] == cfg["hash"]
+                        and p["account_key"] == snap["account_key"]
+                        and "sleeve_targets" in p
+                    ),
+                    None,
+                )
+                if prior_review:
+                    model.previous = prior_review["sleeve_targets"]
             ranked, excluded, targets, notes, factor_audit = model.decision(
                 decision, policy, incumbents, **options
             )
-            notes.append(
-                "The weekly model uses reconciled paper holdings as incumbents."
-            )
+            if earnings_weighted:
+                sleeve_targets = model.previous
+                notes.append(
+                    "The blend uses reconciled closing weights and carries forward sleeve targets from the latest completed review under these settings."
+                )
+            else:
+                notes.append(
+                    "The weekly model uses reconciled paper holdings as incumbents."
+                )
         else:
             arguments = (signal_data, cfg["strategy_id"], decision)
             if exit_only and not (catch_up and index):
@@ -1201,7 +1239,7 @@ def prepare(store, job, progress, broker):
         raise ResearchError(
             "Paper holdings changed during signal preparation. Prepare a fresh review."
         )
-    if operating_efficiency and signature(snap) != original_signature:
+    if uses_close_weights and signature(snap) != original_signature:
         raise ResearchError(
             "Paper positions or cash changed during signal preparation. Prepare a fresh review."
         )
@@ -1290,13 +1328,13 @@ def prepare(store, job, progress, broker):
         raise ResearchError(
             "The remaining verified, tradable targets are empty. Resolve the excluded symbols before preparing a rebalance."
         )
-    if operating_efficiency and not previous and not targets:
+    if uses_close_weights and not previous and not targets:
         factors = factor_audit.get("factors", {})
         if factor_audit.get("members", 0) > factor_audit.get("assessed", 0) or any(
             counts["unavailable"] for counts in factors.values()
         ):
             raise ResearchError(
-                "Operating Efficiency found no verified targets and required inputs are unavailable. Refresh market and SEC data and review coverage before preparing a rebalance."
+                f"{recipe['name']} found no verified targets and required inputs are unavailable. Refresh market and SEC data and review coverage before preparing a rebalance."
             )
     excluded.extend(preparation_exclusions)
     changes = []
@@ -1309,9 +1347,10 @@ def prepare(store, job, progress, broker):
         weight = targets.get(symbol, ZERO)
         current = held.get(symbol, ZERO)
         if (
-            operating_efficiency
+            uses_close_weights
             and weight > ZERO
-            and abs(weight - current * price / equity) < decimal("0.000000001")
+            and abs(weight - current * price / (retention_equity or equity))
+            < decimal("0.000000001")
         ):
             continue
         # A small sizing cushion protects target caps and cash against fees.
@@ -1378,6 +1417,7 @@ def prepare(store, job, progress, broker):
         "changes": changes,
         "cash_weight": str(ONE - sum(targets.values(), ZERO)),
         **({"factor_coverage": factor_audit} if factor_audit else {}),
+        **({"sleeve_targets": sleeve_targets} if sleeve_targets is not None else {}),
         "signals": signals,
         "excluded": excluded,
         **(

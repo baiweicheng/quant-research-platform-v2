@@ -23,6 +23,9 @@ from aperture.domain import (
     ResearchError,
     strategy,
 )
+from aperture.earnings_weighted_diversification import (
+    STRATEGY_ID as EARNINGS_WEIGHTED_DIVERSIFICATION,
+)
 from aperture.paper import (
     approval,
     approve_strategy,
@@ -571,21 +574,34 @@ def test_monthly_paper_recipes_preserve_strategy_weights_and_approval(
         ("operating_efficiency_volatility", "complete"),
         ("operating_efficiency_volatility", "missing_revenue"),
         ("operating_efficiency_volatility", "nonpositive_income"),
+        (EARNINGS_WEIGHTED_DIVERSIFICATION, "complete"),
     ],
 )
 def test_weekly_paper_review_uses_model_weights_and_pinned_filings(
     paper, monkeypatch, identifier, filing_state
 ):
-    enable_legacy_recipes(monkeypatch, identifier)
+    earnings_weighted = identifier == EARNINGS_WEIGHTED_DIVERSIFICATION
+    if not earnings_weighted:
+        enable_legacy_recipes(monkeypatch, identifier)
     store, broker, old = paper
     decision = date(2026, 10, 30)
     broker.at = datetime(2026, 11, 1, 23, tzinfo=UTC)
     broker.held = {"AAPL": D(1), "ORCL": D(2)}
     source = store.dataset("prices")
     stock_bars = source.bars["AAPL"]
+    distribution_days = {date(2026, month, 15) for month in (1, 4, 7, 10)}
     bars = {
         symbol: tuple(
-            replace(bar, symbol=symbol, volume=bar.volume * (index + 1))
+            replace(
+                bar,
+                symbol=symbol,
+                volume=bar.volume * (index + 1),
+                research_dividend=D(1)
+                if earnings_weighted
+                and symbol != "SPY"
+                and bar.session in distribution_days
+                else D(0),
+            )
             for bar in stock_bars
             if bar.session <= decision
         )
@@ -722,6 +738,21 @@ def test_weekly_paper_review_uses_model_weights_and_pinned_filings(
     monkeypatch.setattr(
         "aperture.paper.rank", lambda *a, **kw: pytest.fail("Used legacy ranking")
     )
+    inputs = replace(
+        ds,
+        bars={s: bars[s] for s in ("AAPL", "MSFT", "SPY")},
+        periodic_income=load_reports(store, ds) if observations else {},
+    )
+    model = weekly_model(inputs, recipe)
+    policy = Policy(max_weight=D(".65"), sector_cap=D(".8"))
+    options = {}
+    if earnings_weighted:
+        first_targets = weekly_model(inputs, recipe).decision(decision, policy)[2]
+        # Set a closing weight five basis points from target, inside the hold band.
+        held_weight = first_targets["AAPL"] - D(".0005")
+        broker.held["AAPL"] = held_weight * 1000
+        broker.cash = D(100000) - sum(broker.held.values()) * 100
+        options["current_weights"] = {"AAPL": held_weight, "ORCL": D(".002")}
     if filing_state == "missing_revenue":
         with pytest.raises(ResearchError, match="no verified targets"):
             prepared((store, broker, cfg))
@@ -737,18 +768,25 @@ def test_weekly_paper_review_uses_model_weights_and_pinned_filings(
         }
         assert not broker.submissions
         return
-    inputs = replace(
-        ds,
-        bars={s: bars[s] for s in ("AAPL", "MSFT", "SPY")},
-        periodic_income=load_reports(store, ds) if observations else {},
-    )
-    _, _, expected, _, audit = weekly_model(inputs, recipe).decision(
-        decision, Policy(max_weight=D(".65"), sector_cap=D(".8")), {"AAPL"}
-    )
+    _, _, expected, _, audit = model.decision(decision, policy, {"AAPL"}, **options)
     assert len(expected) == 2
     assert {t["symbol"]: D(t["weight"]) for t in draft["targets"]} == expected
     assert draft.get("factor_coverage", {}) == audit
-    if observations:
+    if earnings_weighted:
+        assert audit["retained_weights"] == 1
+        assert expected["AAPL"] == held_weight
+        assert not any(row["symbol"] == "AAPL" for row in draft["changes"])
+        assert all(draft["sleeve_targets"].values())
+        assert draft["sleeve_targets"] == {
+            s: list(v) for s, v in model.previous.items()
+        }
+        aapl = next(signal for signal in draft["signals"] if signal["symbol"] == "AAPL")
+        assert set(aapl["components"]["sleeve_contributions"]["AAPL"]) == {
+            "earnings_size",
+            "liquidity",
+            "payout",
+        }
+    elif observations:
         assert audit["factors"]["periodic_net_income"]["positive"] == 2
         assert all(s["components"]["filed"] == "2026-10-08" for s in draft["signals"])
     assert draft["execute_session"] == "2026-11-02"
@@ -759,6 +797,40 @@ def test_weekly_paper_review_uses_model_weights_and_pinned_filings(
     assert allow(store)["strategy_id"] == identifier
     assert schedule(store, draft["id"])["state"] == "scheduled"
     assert not broker.submissions
+    if earnings_weighted:
+        set_state(store, draft["id"], "complete", "Fixture completed review")
+        following_decision = date(2026, 11, 6)
+        broker.at = datetime(2026, 11, 8, 23, tzinfo=UTC)
+        extended = replace(
+            ds,
+            id="following-week",
+            digest="following-week",
+            bars={
+                symbol: series
+                + tuple(
+                    replace(
+                        series[-1],
+                        session=day,
+                        available_at=calendar.available_time(day),
+                    )
+                    for day in calendar.sessions(date(2026, 11, 2), following_decision)
+                )
+                for symbol, series in bars.items()
+            },
+        )
+        saved = store.save_dataset(extended, b"following week inputs", [])
+        model_type = type(model)
+        decision_method = model_type.decision
+
+        def verify_prior_sleeves(self, day, *args, **kwargs):
+            assert day == following_decision
+            assert self.previous == draft["sleeve_targets"]
+            return decision_method(self, day, *args, **kwargs)
+
+        monkeypatch.setattr(model_type, "decision", verify_prior_sleeves)
+        next_draft = prepared((Store(store.path), broker, cfg))
+        assert next_draft["decision_session"] == str(following_decision)
+        assert not broker.submissions
 
 
 def test_monthly_schedule_and_queued_review_enforce_month_end(paper, monkeypatch):

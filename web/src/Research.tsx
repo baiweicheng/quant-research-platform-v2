@@ -159,7 +159,7 @@ export default function Research({
                     {s.research_only
                       ? "Research only"
                       : s.implemented
-                        ? "Ready to research"
+                        ? "Research + trading"
                         : "Fundamentals milestone"}
                   </Badge>
                 </div>
