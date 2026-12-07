@@ -862,43 +862,9 @@ def reconcile(store, broker, performance=False, dataset=None, *, staging=False):
         store.set_preference("paper_error", None)
         update_cancellation(store, snap["account_key"])
     if performance:
-        from .account_performance import refresh
+        from .account_performance import refresh_report
 
-        if dataset is None:
-            summaries = store.datasets(include_paper=True)
-            usable = next(
-                (
-                    d
-                    for d in summaries
-                    if d.get("metadata", {}).get("provider") == "alpaca"
-                ),
-                None,
-            )
-            dataset = store.dataset(usable["id"]) if usable else None
-        account_key = snap["account_key"]
-        try:
-            result = refresh(store, broker, dataset, account_key=account_key)
-        except ResearchError as e:
-            prior = store.preference("paper_performance") or {}
-            if prior.get("account_key", account_key) == account_key and prior.get(
-                "curve"
-            ):
-                result = {
-                    **prior,
-                    "refresh_issue": f"Showing saved history through {prior['curve'][-1]['session']}. Latest refresh failed. {e}",
-                }
-            else:
-                result = {
-                    "available": False,
-                    "curve": [],
-                    "windows": {},
-                    "notes": [],
-                    "refresh_issue": f"Could not refresh broker valuations. {e}",
-                }
-        if (store.preference("paper_snapshot") or {}).get("account_key") == account_key:
-            store.set_preference(
-                "paper_performance", {**result, "account_key": account_key}
-            )
+        refresh_report(store, broker, snap["account_key"], dataset=dataset)
     return snap
 
 

@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
 import {
   backtestSnapshots,
+  savedSnapshotGroups,
   snapshotGroups,
   SnapshotOptions,
   reviewedActionCorrections,
@@ -73,6 +74,52 @@ it("keeps distinct saved data series selectable", () => {
   expect(
     snapshotGroups([snapshot(1), snapshot(2, { series_id: "custom" })]).latest,
   ).toHaveLength(2);
+});
+
+it("highlights only one finished Research and one rolling Paper capture in Data", () => {
+  const research = snapshot(23);
+  const earlierPaper = {
+    ...snapshot(22, {
+      series_id: "paper-week-1",
+      membership: { kind: "current" },
+    }),
+    name: "Paper universe",
+    start: "2024-11-15",
+  };
+  const paper = {
+    ...snapshot(24, {
+      series_id: "paper-week-2",
+      membership: { kind: "current" },
+    }),
+    name: "Paper universe",
+    start: "2024-11-22",
+  };
+  const backfill = {
+    ...snapshot(25, { series_id: "backfill" }),
+    name: "New S&P members — approval pending",
+  };
+  const unfinished = snapshot(26, {
+    fundamentals: undefined,
+    bundle_role: "prices",
+  });
+  const practice = { ...snapshot(27), kind: "synthetic" } as Dataset;
+  const groups = savedSnapshotGroups([
+    backfill,
+    earlierPaper,
+    research,
+    paper,
+    unfinished,
+    practice,
+  ]);
+
+  expect(groups.research).toBe(research);
+  expect(groups.paper).toBe(paper);
+  expect(groups.other).toEqual([practice, unfinished, backfill, earlierPaper]);
+  expect(savedSnapshotGroups([backfill, practice])).toEqual({
+    research: undefined,
+    paper: undefined,
+    other: [practice, backfill],
+  });
 });
 
 it("hides intermediate classification price parents while retaining older complete research", () => {

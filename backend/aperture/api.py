@@ -357,6 +357,20 @@ def create_app(
 
         return public_state(store)
 
+    @app.post("/api/paper/performance/refresh")
+    def paper_performance_refresh():
+        from .account_performance import refresh_report
+        from .broker import Broker
+
+        snapshot = store.preference("paper_snapshot") or {}
+        if account_key := snapshot.get("account_key"):
+            broker = Broker()
+            try:
+                refresh_report(store, broker, account_key, on_open=True)
+            finally:
+                broker.close()
+        return {}
+
     @app.post("/api/paper/cash")
     def paper_cash(response: Response):
         from .broker import Broker

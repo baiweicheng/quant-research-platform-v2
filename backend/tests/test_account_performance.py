@@ -1,11 +1,17 @@
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal as D
 
+import httpx
 import pytest
+from aperture import account_performance, calendar, providers
 from aperture.account_performance import build
+from aperture.api import create_app
+from aperture.broker import Broker
+from aperture.config import Settings
 from aperture.domain import Bar, Dataset, ResearchError
 from aperture.paper import public_state, reconcile
 from aperture.store import Store
+from fastapi.testclient import TestClient
 from test_paper import FakeBroker
 
 
@@ -172,3 +178,135 @@ def test_history_distinguishes_funding_lag_and_another_account(tmp_path, monkeyp
     result = public_state(store)["performance"]
     assert not result["available"] and not result["curve"]
     assert "different lengths" in result["refresh_issue"]
+
+
+def test_open_refreshes_only_completed_daily_data_and_reuses_saved_spy(
+    tmp_path, monkeypatch
+):
+    at = datetime(2026, 11, 30, 21, 14, tzinfo=UTC)
+    latest_complete = calendar.latest_complete
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return at.astimezone(tz) if tz else at.replace(tzinfo=None)
+
+    monkeypatch.setattr(
+        calendar, "latest_complete", lambda now=None: latest_complete(now or at)
+    )
+    monkeypatch.setattr(account_performance, "datetime", Clock)
+    monkeypatch.setattr("aperture.store.datetime", Clock)
+
+    prices = {"2026-11-25": 100, "2026-11-27": 101, "2026-11-30": 104}
+    market = []
+    trading = []
+    market_lag = False
+
+    def respond(request):
+        path = request.url.path
+        params = request.url.params
+        if path == "/v2/account":
+            trading.append(path)
+            return httpx.Response(
+                200, json={"id": "fixture", "currency": "USD", "cash": "5000"}
+            )
+        if path == "/v2/account/portfolio/history":
+            trading.append(path)
+            assert params["timeframe"] == "1D"
+            return httpx.Response(200, json=raw([100, 103, 105], list(prices)))
+        if path == "/v2/account/activities":
+            trading.append(path)
+            return httpx.Response(200, json=[])
+        market.append(path)
+        if path == "/v2/assets/SPY":
+            return httpx.Response(
+                200,
+                json={
+                    "id": "spy",
+                    "symbol": "SPY",
+                    "class": "us_equity",
+                    "exchange": "ARCA",
+                    "status": "active",
+                },
+            )
+        if path == "/v1/corporate-actions":
+            assert params["symbols"] == "SPY"
+            return httpx.Response(200, json={"corporate_actions": {}})
+        assert path == "/v2/stocks/bars"
+        assert params["symbols"] == "SPY" and params["timeframe"] == "1Day"
+        assert params["feed"] == "sip"
+        return httpx.Response(
+            200,
+            json={
+                "bars": {
+                    "SPY": [
+                        {
+                            "t": day + "T05:00:00Z",
+                            "o": price,
+                            "h": price,
+                            "l": price,
+                            "c": price,
+                            "v": 100,
+                        }
+                        for day, price in prices.items()
+                        if params["start"] <= day <= params["end"][:10]
+                        and not (market_lag and day == "2026-11-30")
+                    ]
+                }
+            },
+        )
+
+    settings = Settings(key="fixture", secret="fixture")
+    http = httpx.Client(transport=httpx.MockTransport(respond))
+    real_provider = providers.Provider
+    monkeypatch.setattr(
+        providers, "Provider", lambda store: real_provider(store, http, settings)
+    )
+    monkeypatch.setattr("aperture.broker.Broker", lambda: Broker(http, settings))
+
+    db = tmp_path / "daily.sqlite3"
+    app = create_app(db, web_path=None)
+    store = app.state.store
+    key = Broker.account_key({"id": "fixture"})
+    store.set_preference("paper_snapshot", {"account_key": key})
+    store.set_preference("paper_tracking_" + key, "2026-11-25")
+
+    def open_platform(client):
+        assert client.post(
+            "/api/paper/performance/refresh", headers={"x-aperture-client": "1"}
+        ).is_success
+        return store.preference("paper_performance")
+
+    with TestClient(app) as client:
+        initial = open_platform(client)
+        assert initial["end"] == initial["spy_as_of"] == "2026-11-27"
+        assert initial["windows"]["All"]["metrics"]["difference"] == pytest.approx(0.02)
+        first_calls = (len(market), len(trading))
+        assert first_calls == (4, 3)
+        assert open_platform(client) == initial
+        assert (len(market), len(trading)) == first_calls
+
+        at = datetime(2026, 11, 30, 21, 16, tzinfo=UTC)
+        market_lag = True
+        delayed = open_platform(client)
+        assert delayed["end"] == "2026-11-30"
+        assert delayed["spy_as_of"] == "2026-11-27"
+        assert delayed["curve"][-1]["benchmark"] is None
+        assert delayed["windows"]["All"]["metrics"]["difference"] is None
+        failed_calls = (len(market), len(trading))
+        assert open_platform(client) == delayed
+        assert (len(market), len(trading)) == failed_calls
+
+        at = datetime(2026, 11, 30, 21, 22, tzinfo=UTC)
+        market_lag = False
+        updated = open_platform(client)
+        assert updated["spy_as_of"] == "2026-11-30"
+        assert updated["windows"]["All"]["metrics"]["difference"] == pytest.approx(0.01)
+        assert len(trading) == failed_calls[1]
+        assert not store.datasets() and not store.jobs()
+        final_calls = (len(market), len(trading))
+
+    with TestClient(create_app(db, web_path=None)) as client:
+        assert open_platform(client) == updated
+        assert (len(market), len(trading)) == final_calls
+    http.close()

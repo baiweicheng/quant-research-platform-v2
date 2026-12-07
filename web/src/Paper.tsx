@@ -172,6 +172,7 @@ type Performance = {
   end?: string;
   notes: string[];
   benchmark_model?: string;
+  spy_as_of?: string | null;
   checked_at?: string;
   refresh_issue?: string;
 };
@@ -241,6 +242,21 @@ export function usePaper() {
     retry: false,
   });
   return { ...query, launchError: launchCheck.error };
+}
+export function useDailyPaperPerformance(accountKey?: string) {
+  const client = useQueryClient();
+  useQuery({
+    queryKey: ["paper-daily-performance", accountKey],
+    queryFn: async () => {
+      await api("/paper/performance/refresh", {});
+      await client.invalidateQueries({ queryKey: ["paper"] });
+      return null;
+    },
+    enabled: !!accountKey,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
+    retry: false,
+  });
 }
 export function usePaperCash(snapshot?: PaperSnapshot | null) {
   const accountKey = snapshot?.account_key;
@@ -322,7 +338,15 @@ export function PaperPerformance() {
           {perf.refresh_issue}
         </p>
       )}
-      <MetricStrip account metrics={window?.metrics} />
+      <MetricStrip
+        account
+        metrics={window?.metrics}
+        spyAsOf={
+          window && perf?.spy_as_of && perf.spy_as_of >= window.start
+            ? perf.spy_as_of
+            : undefined
+        }
+      />
       <p className="range-note">
         Alpaca paper does not credit dividends. SPY includes them; the gap
         includes this simulator difference.
@@ -359,9 +383,10 @@ export function PaperPerformance() {
           <p>{perf.benchmark_model}</p>
           <p>
             Deposits/withdrawals are removed using an end-of-day convention.
-            Intraday flows make this an estimate. SPY must cover every displayed
-            session; missing comparison data is never filled forward. The
-            requested history is the latest year supplied by the broker.
+            Intraday flows make this an estimate. The benchmark uses completed
+            daily SPY prices. The percentage-point comparison requires SPY and
+            broker valuations through the same date. The requested broker
+            history is the latest year.
           </p>
           <button
             className="button small secondary"

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import * as echarts from "echarts/core";
-import { LineChart } from "echarts/charts";
+import { LineChart, type LineSeriesOption } from "echarts/charts";
 import {
   GridComponent,
   TooltipComponent,
@@ -30,13 +30,22 @@ export default function PerformanceChart({
   label?: string;
 }) {
   const element = useRef<HTMLDivElement>(null);
+  const window = run.windows[period];
+  const rows = run.curve.slice(window.start_index);
+  const spyBase = Number(rows[0]?.benchmark);
+  const hasSpy =
+    spyBase > 0 && rows.filter((row) => row.benchmark != null).length > 1;
+  const spySummary =
+    window.metrics.benchmark_return != null
+      ? " compared with SPY"
+      : hasSpy
+        ? " with partial SPY history"
+        : "";
   useEffect(() => {
     if (!element.current) return;
     const chart = echarts.init(element.current);
-    const rows = run.curve.slice(run.windows[period].start_index);
     const base = Number(rows[0]?.equity);
-    const spyBase = Number(rows[0]?.benchmark);
-    const series = [
+    const series: LineSeriesOption[] = [
       {
         name: run.strategy.name,
         data: rows.map((row) => (Number(row.equity) / base - 1) * 100),
@@ -47,12 +56,17 @@ export default function PerformanceChart({
         areaStyle: { color: "#22775f", opacity: 0.05 },
       },
     ];
-    if (rows.every((row) => row.benchmark !== null))
+    if (hasSpy)
       series.push({
         name: "SPY",
-        data: rows.map((row) => (Number(row.benchmark) / spyBase - 1) * 100),
+        data: rows.map((row) =>
+          row.benchmark == null
+            ? "-"
+            : (Number(row.benchmark) / spyBase - 1) * 100,
+        ),
         type: "line",
         showSymbol: false,
+        connectNulls: false,
         lineStyle: { width: 1.5, color: "#98a5a0" },
         itemStyle: { color: "#98a5a0" },
         areaStyle: { color: "#98a5a0", opacity: 0 },
@@ -63,7 +77,7 @@ export default function PerformanceChart({
       aria: {
         enabled: true,
         label: {
-          description: `${label} performance for ${run.strategy.name}. Return ${percent(run.windows[period].metrics.return)}. Data is also summarized above the chart.`,
+          description: `${label} performance for ${run.strategy.name}${spySummary}. Return ${percent(window.metrics.return)}. Data is also summarized above the chart.`,
         },
       },
       grid: { left: 12, right: 28, top: 20, bottom: 36, containLabel: true },
@@ -105,7 +119,7 @@ export default function PerformanceChart({
       className="chart"
       ref={element}
       role="img"
-      aria-label={`${run.strategy.name} ${label.toLowerCase()} performance${run.windows[period].metrics.benchmark_return === null ? "" : " compared with SPY"}; statistics above chart`}
+      aria-label={`${run.strategy.name} ${label.toLowerCase()} performance${spySummary}; statistics above chart`}
     />
   );
 }

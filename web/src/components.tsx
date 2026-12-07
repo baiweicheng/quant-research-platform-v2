@@ -9,7 +9,7 @@ import {
   X,
 } from "lucide-react";
 import type { ReactNode } from "react";
-import { money, percent, points } from "./api";
+import { money, percent, points, shortDate } from "./api";
 import type { AccountCash, Metrics, Period } from "./types";
 import { PERIODS } from "./types";
 
@@ -186,9 +186,11 @@ export function PeriodPicker({
 export function MetricStrip({
   metrics,
   account = false,
+  spyAsOf,
 }: {
   metrics?: Metrics;
   account?: boolean;
+  spyAsOf?: string;
 }) {
   return (
     <div className="metrics">
@@ -221,15 +223,21 @@ export function MetricStrip({
       <div>
         <span>
           Compared with SPY
-          <Help text="Strategy return minus SPY return, in percentage points, over the same displayed dates. SPY data must cover the whole period." />
+          <Help
+            text={`${account ? "Account" : "Strategy"} return minus SPY return, in percentage points, over the same displayed dates. SPY data must cover the whole period.`}
+          />
         </span>
         <strong>{points(metrics?.difference)}</strong>
         <small>
           {account
             ? metrics?.benchmark_return != null
               ? `SPY ${percent(metrics.benchmark_return, true)}`
-              : "No comparable account history yet"
+              : spyAsOf
+                ? "Waiting for matching closes"
+                : "No comparable account history yet"
             : `SPY ${percent(metrics?.benchmark_return, true)}`}
+          {spyAsOf &&
+            ` · ${metrics?.benchmark_return == null ? "SPY " : ""}as of ${shortDate(spyAsOf)}`}
         </small>
       </div>
       <div>

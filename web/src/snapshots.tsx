@@ -41,6 +41,10 @@ export function isPaperSnapshot(dataset: Dataset) {
   );
 }
 
+export function isMembershipBackfill(dataset: Dataset) {
+  return snapshotName(dataset) === "New S&P members — approval pending";
+}
+
 function snapshotPriority(dataset: Dataset) {
   if (isPaperSnapshot(dataset)) return 2;
   if (dataset.kind === "synthetic") return 1;
@@ -86,6 +90,24 @@ export function snapshotGroups(datasets: Dataset[]) {
     snapshotPriority(a) - snapshotPriority(b) ||
     b.created_at.localeCompare(a.created_at);
   return { latest: latest.sort(byDate), older: older.sort(byDate) };
+}
+
+export function savedSnapshotGroups(datasets: Dataset[]) {
+  const groups = snapshotGroups(datasets);
+  const visible = [...groups.latest, ...groups.older].sort(
+    (a, b) =>
+      b.end.localeCompare(a.end) || b.created_at.localeCompare(a.created_at),
+  );
+  const complete = visible.filter(
+    (d) =>
+      d.metadata?.bundle_role !== "prices" &&
+      d.kind !== "synthetic" &&
+      !isMembershipBackfill(d),
+  );
+  const research = complete.find((d) => !isPaperSnapshot(d));
+  const paper = complete.find(isPaperSnapshot);
+  const other = visible.filter((d) => d !== research && d !== paper);
+  return { research, paper, other };
 }
 
 export function snapshotLabel(dataset: Dataset) {

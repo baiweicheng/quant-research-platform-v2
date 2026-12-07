@@ -29,8 +29,9 @@ import DatasetUpdates from "./DatasetUpdates";
 import SectorCoverage from "./Sectors";
 import HistoricalIssuers from "./HistoricalIssuers";
 import {
+  isMembershipBackfill,
   isPaperSnapshot,
-  snapshotGroups,
+  savedSnapshotGroups,
   snapshotName,
   aliasActionGaps,
   mergerActionGaps,
@@ -39,6 +40,7 @@ import {
 import PaperWorkspace, {
   PaperPerformance,
   PaperWeekly,
+  useDailyPaperPerformance,
   usePaperCash,
 } from "./Paper";
 import {
@@ -76,6 +78,7 @@ export default function App() {
         : 10000,
   });
   const state = query.data;
+  useDailyPaperPerformance(state?.account.snapshot?.account_key);
   const route = tabs.some(([path]) => path === location.pathname)
     ? location.pathname
     : "/";
@@ -374,7 +377,8 @@ function Overview({
 
 function DataPage({ state }: { state: State }) {
   const [showOlder, setShowOlder] = useState(false);
-  const snapshots = snapshotGroups(state.datasets);
+  const { research, paper, other } = savedSnapshotGroups(state.datasets);
+  const latest = [research, paper].filter((dataset) => dataset !== undefined);
   const preparingData = state.jobs.some(
     (job) =>
       ["download", "fundamentals", "dataset_update", "sector_update"].includes(
@@ -382,12 +386,10 @@ function DataPage({ state }: { state: State }) {
       ) &&
       (job.state === "queued" || job.state === "running"),
   );
-  const hasDownload = snapshots.latest.some(
+  const hasDownload = state.datasets.some(
     (d) => d.metadata?.provider === "alpaca",
   );
-  const visible = showOlder
-    ? [...snapshots.latest, ...snapshots.older]
-    : snapshots.latest;
+  const visible = showOlder ? [...latest, ...other] : latest;
   return (
     <>
       <div className="page-heading">
@@ -397,11 +399,10 @@ function DataPage({ state }: { state: State }) {
       <DatasetUpdates datasets={state.datasets} preparing={preparingData} />
       <MarketData open={!hasDownload} />
       {!preparingData && <FundamentalsPanel datasets={state.datasets} />}
-      {visible.length > 0 && (
+      {!!state.datasets.length && (
         <>
           <div className="section-heading">
             <h2>Saved snapshots</h2>
-            <Badge>{snapshots.latest.length} latest</Badge>
           </div>
           <div className="dataset-list">
             {visible.map((dataset) => {
@@ -414,12 +415,15 @@ function DataPage({ state }: { state: State }) {
                     <div>
                       <div className="inline">
                         <h2>{snapshotName(dataset)}</h2>
-                        {isPaperSnapshot(dataset) && (
-                          <Badge>Current / paper capture</Badge>
-                        )}
-                        {snapshots.older.some(
-                          (old) => old.id === dataset.id,
-                        ) && <Badge>Older snapshot</Badge>}
+                        {dataset === research ? (
+                          <Badge>Latest research</Badge>
+                        ) : dataset === paper ? (
+                          <Badge>Latest paper</Badge>
+                        ) : isMembershipBackfill(dataset) ? (
+                          <Badge>Membership backfill</Badge>
+                        ) : isPaperSnapshot(dataset) ? (
+                          <Badge>Earlier paper capture</Badge>
+                        ) : null}
                         <Badge
                           tone={
                             dataset.kind === "synthetic" ? "amber" : "green"
@@ -596,15 +600,15 @@ function DataPage({ state }: { state: State }) {
           </div>
         </>
       )}
-      {!!snapshots.older.length && (
+      {!!other.length && (
         <button
           className="button secondary snapshot-archive-toggle"
           onClick={() => setShowOlder(!showOlder)}
           aria-expanded={showOlder}
         >
           {showOlder
-            ? "Hide older snapshots"
-            : `Show older snapshots (${snapshots.older.length})`}
+            ? "Hide other snapshots"
+            : `Show other snapshots (${other.length})`}
         </button>
       )}
       <DisclosureCard title="Research and paper data">
