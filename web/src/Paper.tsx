@@ -1,6 +1,13 @@
 import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, Download, RefreshCw, ShieldCheck } from "lucide-react";
+import {
+  ArrowRight,
+  Check,
+  CircleAlert,
+  Download,
+  RefreshCw,
+  ShieldCheck,
+} from "lucide-react";
 import {
   allocationPolicySummary,
   api,
@@ -445,6 +452,22 @@ export function PaperWeekly({ onPortfolio }: { onPortfolio: () => void }) {
   );
 }
 
+function PaperStatusBadge({
+  attention,
+  children,
+}: {
+  attention: boolean;
+  children: string;
+}) {
+  const Icon = attention ? CircleAlert : Check;
+  return (
+    <Badge tone={attention ? "amber" : "green"}>
+      <Icon size={14} aria-hidden="true" />
+      {children}
+    </Badge>
+  );
+}
+
 export default function PaperWorkspace({ state }: { state: State }) {
   const query = usePaper();
   const action = useAction();
@@ -526,6 +549,17 @@ export default function PaperWorkspace({ state }: { state: State }) {
   const workerFresh =
     !!data?.worker_seen &&
     Date.now() - new Date(data.worker_seen).getTime() < 20000;
+  const executionIssue = archivedStrategy
+    ? "Strategy archived"
+    : settingsIssue
+      ? "Update paper settings"
+      : !cfg
+        ? "Paper setup needed"
+        : cfg.paused
+          ? "Execution paused"
+          : cfg.mode === "automatic" && !data?.approval?.allow_automatic
+            ? "Automatic mode needs approval"
+            : null;
   if (query.isPending)
     return (
       <div className="card loading" role="status">
@@ -711,27 +745,24 @@ export default function PaperWorkspace({ state }: { state: State }) {
           )}
         </Notice>
       )}
-      <div className="paper-status">
-        <Badge tone={workerFresh ? "green" : "amber"}>
-          {workerFresh ? "Worker online" : "Worker unavailable or delayed"}
-        </Badge>
-        <span>
-          {archivedStrategy
-            ? "Strategy archived"
-            : cfg?.paused
-              ? "Execution paused"
-              : cfg
-                ? `${cfg.mode} mode`
-                : "Paper setup needed"}
-        </span>
-        {!archivedStrategy && (
-          <span>
-            {data?.approval
-              ? "Strategy approved for paper"
-              : "Strategy approval needed"}
-          </span>
-        )}
-      </div>
+      {data && (
+        <div className="paper-status" role="group" aria-label="Paper status">
+          <PaperStatusBadge attention={!workerFresh}>
+            {workerFresh ? "Worker online" : "Worker unavailable or delayed"}
+          </PaperStatusBadge>
+          <PaperStatusBadge attention={!!executionIssue}>
+            {executionIssue ??
+              (cfg?.mode === "automatic" ? "Automatic mode" : "Manual mode")}
+          </PaperStatusBadge>
+          {cfg && !archivedStrategy && (
+            <PaperStatusBadge attention={!data.approval}>
+              {data.approval
+                ? "Strategy approved for paper"
+                : "Strategy approval needed"}
+            </PaperStatusBadge>
+          )}
+        </div>
+      )}
       {snap ? (
         <>
           <div className="card portfolio-summary">
@@ -813,10 +844,13 @@ export default function PaperWorkspace({ state }: { state: State }) {
           </Empty>
         </div>
       )}
-      <section className="card">
+      <section
+        className="card paper-policy"
+        aria-labelledby="paper-policy-title"
+      >
         <div className="card-header">
           <div>
-            <h2>Strategy & operating policy</h2>
+            <h2 id="paper-policy-title">Strategy & operating policy</h2>
             <p>
               Changes require a new matching paper approval. Use a dedicated
               long-only stock account.
@@ -826,6 +860,7 @@ export default function PaperWorkspace({ state }: { state: State }) {
             <button
               className="button small secondary"
               onClick={() => setEditing(!editing)}
+              aria-expanded={editing}
             >
               {editing ? "Close settings" : "Edit settings"}
             </button>
@@ -939,29 +974,72 @@ export default function PaperWorkspace({ state }: { state: State }) {
             </form>
           ) : (
             <>
-              <p>
-                Funding:{" "}
-                {cfg.funding_policy === "paper_margin"
-                  ? "Paper margin — simultaneous buys and sells; an overnight simulated debit is possible."
-                  : "Cash-funded — sale-dependent amounts are deferred."}
-              </p>
-              <p>
-                <strong>
-                  {archivedStrategy ?? selectedStrategy?.name} · v
-                  {cfg.strategy_version}
-                </strong>
-              </p>
-              <p>
-                {monthly ? "Month-end" : "Weekly"} · {cfg.mode} ·{" "}
-                {cfg.symbols.length - 1} stocks · up to {cfg.policy.positions}{" "}
-                positions · {percent(Number(cfg.policy.max_weight))} stock cap ·{" "}
-                {percent(Number(cfg.policy.sector_cap))} sector cap ·{" "}
-                {percent(Number(cfg.policy.cash_reserve))} cash floor ·{" "}
-                {cfg.execution_version === "paper-broker-market-day-v1"
-                  ? "Broker-staged Market DAY"
-                  : `${percent(Number(cfg.max_drift))} legacy limit price band`}
-              </p>
-              <details className="details">
+              <div className="paper-policy-summary">
+                <div className="paper-strategy-name">
+                  <h3>
+                    {archivedStrategy ??
+                      selectedStrategy?.name ??
+                      cfg.strategy_id}
+                  </h3>
+                  <Badge>v{cfg.strategy_version}</Badge>
+                </div>
+                <dl className="paper-facts">
+                  <div>
+                    <dt>Rebalance</dt>
+                    <dd>
+                      {monthly ? "Month-end" : "Weekly"} ·{" "}
+                      {cfg.mode === "automatic" ? "Automatic" : "Manual"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Universe</dt>
+                    <dd>{cfg.symbols.length - 1} stocks</dd>
+                  </div>
+                  <div>
+                    <dt>Order type</dt>
+                    <dd>
+                      {cfg.execution_version === "paper-broker-market-day-v1"
+                        ? "Broker-staged Market DAY"
+                        : `${percent(Number(cfg.max_drift))} legacy limit price band`}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Funding</dt>
+                    <dd>
+                      {cfg.funding_policy === "paper_margin"
+                        ? "Paper margin"
+                        : "Cash-funded"}
+                    </dd>
+                  </div>
+                </dl>
+                <p>
+                  {cfg.funding_policy === "paper_margin"
+                    ? "Buys and sells can be staged together. A simulated debit can remain overnight."
+                    : "Buys that depend on sale proceeds are deferred."}
+                </p>
+              </div>
+              <div className="paper-policy-limits">
+                <h3>Portfolio limits</h3>
+                <dl className="paper-facts">
+                  <div>
+                    <dt>Max positions</dt>
+                    <dd>{cfg.policy.positions}</dd>
+                  </div>
+                  <div>
+                    <dt>Per-stock cap</dt>
+                    <dd>{percent(Number(cfg.policy.max_weight))}</dd>
+                  </div>
+                  <div>
+                    <dt>Sector cap</dt>
+                    <dd>{percent(Number(cfg.policy.sector_cap))}</dd>
+                  </div>
+                  <div>
+                    <dt>Target cash floor</dt>
+                    <dd>{percent(Number(cfg.policy.cash_reserve))}</dd>
+                  </div>
+                </dl>
+              </div>
+              <details className="details paper-policy-details">
                 <summary>Rebalance timing & account requirements</summary>
                 <p>
                   Use a dedicated long-only stock paper account. Your intended
@@ -990,7 +1068,10 @@ export default function PaperWorkspace({ state }: { state: State }) {
               </details>
             </>
           )}
-          {cfg && (
+        </div>
+        {cfg && (
+          <div className="card-body paper-policy-controls">
+            <h3>Execution controls</h3>
             <div className="paper-controls">
               <button
                 className="button secondary"
@@ -1021,14 +1102,12 @@ export default function PaperWorkspace({ state }: { state: State }) {
                 </button>
               )}
             </div>
-          )}
-          {cfg && (
             <p className="field-hint">
               Cancellation applies to Aperture orders. Fills may occur before
               the broker confirms cancellation.
             </p>
-          )}
-        </div>
+          </div>
+        )}
       </section>
       {cfg && canPrepare && !data?.approval && (
         <Approval
@@ -1053,19 +1132,14 @@ export default function PaperWorkspace({ state }: { state: State }) {
         </Notice>
       )}
       {cfg && (
-        <section className="card">
+        <section
+          className="card paper-review"
+          aria-labelledby="paper-review-title"
+        >
           <div className="card-header">
-            <div>
-              <h2>
-                {monthly ? "Your month-end review" : "Your weekly review"}
-              </h2>
-              <p>
-                Preparation reconciles fills, refreshes membership and market
-                inputs, and saves a review. Approval confirms broker acceptance
-                before reporting success; Alpaca handles accepted orders while
-                Aperture is closed.
-              </p>
-            </div>
+            <h2 id="paper-review-title">
+              {monthly ? "Your month-end review" : "Your weekly review"}
+            </h2>
             {!archivedStrategy && (
               <button
                 className="button"
@@ -1085,18 +1159,36 @@ export default function PaperWorkspace({ state }: { state: State }) {
                   : monthly
                     ? "Prepare month-end paper review"
                     : "Prepare weekly paper review"}
-                <ArrowRight size={16} />
+                <ArrowRight size={16} aria-hidden="true" />
               </button>
             )}
           </div>
           <div className="card-body">
-            <p>{data?.automatic_status}</p>
+            <div className="paper-review-workflow">
+              <div>
+                <h3>Prepare the plan</h3>
+                <p>
+                  Preparation reconciles fills, refreshes stock membership and
+                  market data, and saves a review.
+                </p>
+              </div>
+              <div>
+                <h3>Review &amp; approve</h3>
+                <p>
+                  Aperture confirms acceptance at Alpaca, which handles accepted
+                  orders while the app is closed.
+                </p>
+              </div>
+            </div>
+            {data?.automatic_status && (
+              <p className="paper-review-mode">{data.automatic_status}</p>
+            )}
             {catchUp && (
-              <p>
+              <Notice>
                 Manual catch-up is available for the {catchUp.decision_session}{" "}
                 month-end signal and targets the {catchUp.execute_session}{" "}
                 regular open.
-              </p>
+              </Notice>
             )}
             {p &&
               data?.quote_waits?.plan_id === p.id &&
@@ -1106,32 +1198,70 @@ export default function PaperWorkspace({ state }: { state: State }) {
                   proceed after each fill. {data.quote_waits.reasons.join(" ")}
                 </Notice>
               )}
-            {p && (
+            {p ? (
               <>
-                <label>
-                  Saved paper plan
-                  <select
-                    value={p.id}
-                    onChange={(e) => {
-                      setSelected(e.target.value);
-                      setAcknowledgedPlan(null);
-                    }}
-                  >
-                    {data?.plans?.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.hidden_strategy
-                          ? "Hidden strategy"
-                          : p.strategy.name}{" "}
-                        · {p.decision_session} · {p.state}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <div className="inline">
-                  <Badge tone={p.state === "blocked" ? "amber" : "green"}>
-                    {p.state.replaceAll("_", " ")}
-                  </Badge>
-                  <p>{p.message}</p>
+                <div className="paper-plan-summary">
+                  <label className="paper-plan-picker">
+                    Saved paper plan
+                    <select
+                      value={p.id}
+                      onChange={(e) => {
+                        setSelected(e.target.value);
+                        setAcknowledgedPlan(null);
+                      }}
+                    >
+                      {data?.plans?.map((plan) => (
+                        <option key={plan.id} value={plan.id}>
+                          {plan.hidden_strategy
+                            ? "Hidden strategy"
+                            : plan.strategy.name}{" "}
+                          · {plan.decision_session} ·{" "}
+                          {plan.state.replaceAll("_", " ")}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <div className="paper-plan-status">
+                    <Badge
+                      tone={
+                        [
+                          "blocked",
+                          "expired",
+                          "stopped",
+                          "waiting_reconciliation",
+                          "waiting_settlement",
+                        ].includes(p.state)
+                          ? "amber"
+                          : ["broker_staged", "complete"].includes(p.state)
+                            ? "green"
+                            : ""
+                      }
+                    >
+                      {p.state.replaceAll("_", " ")}
+                    </Badge>
+                    <p>{p.message}</p>
+                  </div>
+                  <dl className="paper-facts">
+                    <div>
+                      <dt>Signals after close</dt>
+                      <dd>{shortDate(p.decision_session)}</dd>
+                    </div>
+                    <div>
+                      <dt>Regular-session execution</dt>
+                      <dd>{shortDate(p.execute_session)}</dd>
+                    </div>
+                    <div>
+                      <dt>Target cash</dt>
+                      <dd>{percent(Number(p.cash_weight))}</dd>
+                    </div>
+                    <div>
+                      <dt>Frozen account value</dt>
+                      <dd>{money(p.account.equity)}</dd>
+                    </div>
+                  </dl>
+                  <p className="paper-plan-source">
+                    <strong>Data snapshot</strong> {p.dataset_name}
+                  </p>
                 </div>
                 {planArchived && (
                   <Notice>
@@ -1139,11 +1269,6 @@ export default function PaperWorkspace({ state }: { state: State }) {
                     archived. This saved plan remains available for review.
                   </Notice>
                 )}
-                <p>
-                  Signals after {p.decision_session} close · regular-session
-                  execution {p.execute_session}. Target cash{" "}
-                  {percent(Number(p.cash_weight))}.
-                </p>
                 {p.catch_up && (
                   <Notice>
                     Manual catch-up for the missed{" "}
@@ -1152,11 +1277,12 @@ export default function PaperWorkspace({ state }: { state: State }) {
                     closing prices. Aim to rebalance at month-end.
                   </Notice>
                 )}
-                <p>
-                  Frozen account value {money(p.account.equity)} ·{" "}
-                  {p.dataset_name}
-                </p>
-                <div className="table-scroll">
+                <div
+                  className="table-scroll paper-plan-trades"
+                  role="region"
+                  aria-label="Proposed trades"
+                  tabIndex={0}
+                >
                   <table>
                     <thead>
                       <tr>
@@ -1353,6 +1479,8 @@ export default function PaperWorkspace({ state }: { state: State }) {
                 </button>
                 <p className="digest">Source fingerprint: {p.source_digest}</p>
               </>
+            ) : (
+              <p className="paper-review-empty">No saved paper plans yet.</p>
             )}
           </div>
         </section>

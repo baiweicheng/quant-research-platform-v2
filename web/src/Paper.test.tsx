@@ -68,6 +68,52 @@ function mount(
   return fetch;
 }
 afterEach(() => vi.unstubAllGlobals());
+
+it("shows approval and execution status independently of worker health", async () => {
+  const client = new QueryClient();
+  const paper = {
+    config: cfg,
+    worker_seen: new Date().toISOString(),
+    plans: [],
+    orders: [],
+    events: [],
+  };
+  mount(paper, client);
+  expect(await screen.findByText("Worker online")).toHaveClass("green");
+  expect(screen.getByText("Manual mode")).toHaveClass("green");
+  expect(screen.getByText("Strategy approval needed")).toHaveClass("amber");
+
+  const approval = {
+    created_at: new Date().toISOString(),
+    allow_automatic: false,
+  };
+  await act(async () => {
+    client.setQueryData(["paper"], {
+      ...paper,
+      config: { ...cfg, mode: "automatic" },
+      approval,
+    });
+  });
+  expect(await screen.findByText("Automatic mode needs approval")).toHaveClass(
+    "amber",
+  );
+  expect(screen.getByText("Strategy approved for paper")).toHaveClass("green");
+
+  await act(async () => {
+    client.setQueryData(["paper"], {
+      ...paper,
+      config: { ...cfg, paused: true },
+      approval,
+      worker_seen: "2000-01-01T00:00:00Z",
+    });
+  });
+  expect(await screen.findByText("Execution paused")).toHaveClass("amber");
+  expect(screen.getByText("Worker unavailable or delayed")).toHaveClass(
+    "amber",
+  );
+  expect(screen.getByText("Strategy approved for paper")).toHaveClass("green");
+});
+
 it("defaults to manual and saves exact policy and dates without activation", async () => {
   const fetch = mount({ plans: [], orders: [], events: [] });
   expect(
