@@ -231,10 +231,46 @@ it("selects historical research data instead of newer Paper universe captures fo
   };
   const { fetcher, queued } = setup({
     ...state,
-    datasets: [paperUniverse, sp500],
+    datasets: [
+      {
+        ...sp500,
+        id: "backfill",
+        name: "New S&P members — approval pending",
+        end: "2026-12-04",
+      },
+      { ...paperUniverse, id: "fixed-paper", metadata: {} },
+      paperUniverse,
+      {
+        ...sp500,
+        id: "old-research",
+        end: "2026-11-22",
+        created_at: "2026-11-26T23:00:00Z",
+        metadata: { ...sp500.metadata, series_id: "different-research-family" },
+      },
+      {
+        ...sp500,
+        id: "unfinished",
+        end: "2026-12-05",
+        metadata: { ...sp500.metadata, bundle_role: "prices" },
+      },
+      sp500,
+    ],
     strategies: periodicStrategies,
   });
   expect(screen.getByLabelText("Dataset")).toHaveValue("sp500");
+  expect(screen.getAllByRole("option", { name: /through/ })).toHaveLength(2);
+  expect(
+    screen.getByRole("group", { name: "Latest snapshot" }),
+  ).toHaveTextContent("2026-11-23");
+  expect(
+    screen.getByRole("group", { name: /Older snapshots/ }),
+  ).toHaveTextContent("2026-11-22");
+  await userEvent.selectOptions(
+    screen.getByLabelText("Dataset"),
+    "old-research",
+  );
+  expect(screen.getByLabelText("End date")).toHaveValue("2026-11-22");
+  await userEvent.selectOptions(screen.getByLabelText("Dataset"), "sp500");
   expect(screen.getByLabelText("Start date")).toHaveAttribute(
     "min",
     "2016-01-04",

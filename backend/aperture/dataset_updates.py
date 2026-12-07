@@ -14,6 +14,13 @@ OVERLAP_DAYS = 10
 NOTE = "Incremental update: existing symbols refresh the last 10 calendar days plus new sessions; new symbols receive full backfill. Earlier prices/actions stay frozen. Use a full download to revalidate older history."
 
 
+def refresh_roster(store, mode):
+    if mode == "sp500_current":
+        membership.refresh(store, "current")
+    elif mode == "sp500":
+        membership.refresh_all(store)
+
+
 def update(store, identifier, progress, provider=None):
     requested = next((d for d in store.datasets() if d["id"] == identifier), None)
     if requested is None:
@@ -23,6 +30,10 @@ def update(store, identifier, progress, provider=None):
     )
     from .research_data import VERSION as RESEARCH_VERSION
 
+    audit = base.metadata.get("membership")
+    mode = "custom"
+    if audit:
+        mode = "sp500_current" if audit.get("kind") == "current" else "sp500"
     normalizer = base.metadata.get("normalizer_version")
     if normalizer in {
         "dated-research-inputs-v1",
@@ -37,10 +48,9 @@ def update(store, identifier, progress, provider=None):
     }:
         from .bundles import download
 
-        audit = base.metadata.get("membership")
         if audit:
             progress(2, "Refreshing membership before the incremental update")
-            membership.refresh_all(store)
+            refresh_roster(store, mode)
         # Earlier input contracts froze vendor actions that reviewed records
         # now correct (duplicate dividends, distributions recorded as splits,
         # other securities' actions). Their first update revalidates the full
@@ -53,7 +63,7 @@ def update(store, identifier, progress, provider=None):
             store,
             {
                 "name": base.name,
-                "universe": "sp500" if audit else "custom",
+                "universe": mode,
                 "symbols": audit.get("additional_symbols", [])
                 if audit
                 else base.metadata.get("custom_symbols", list(base.bars)),
@@ -80,12 +90,9 @@ def update(store, identifier, progress, provider=None):
         raise ResearchError(
             "The saved dataset is ahead of the latest completed session; check the clock."
         )
-    audit = base.metadata.get("membership")
-    mode = "sp500" if audit else "custom"
     extras = audit.get("additional_symbols", []) if audit else sorted(base.bars)
     progress(2, "Refreshing membership evidence and planning the incremental update")
-    if audit:
-        membership.refresh_all(store)
+    refresh_roster(store, mode)
     names, new_audit, sectors = membership.resolve(
         store, {"universe": mode, "symbols": extras}, start, latest
     )

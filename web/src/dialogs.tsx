@@ -3,7 +3,8 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, LoaderCircle } from "lucide-react";
 import { allocationPolicySummary, api } from "./api";
 import {
-  backtestSnapshots,
+  backtestSnapshotGroups,
+  isMembershipBackfill,
   isPaperSnapshot,
   snapshotGroups,
   SnapshotOptions,
@@ -38,22 +39,25 @@ export function TaskDialog({
   onQueued: () => void;
 }) {
   const initialRecipe = state.strategies.find((s) => s.id === initial);
-  const selectableDatasets =
+  const snapshotOptions =
     kind === "backtest"
-      ? backtestSnapshots(state.datasets)
-      : researchSnapshots(state.datasets);
+      ? backtestSnapshotGroups(state.datasets)
+      : snapshotGroups(researchSnapshots(state.datasets));
+  const { latest } = snapshotOptions;
+  const preferredReviewDataset =
+    kind === "review"
+      ? latest.find((d) =>
+          initialRecipe?.requires_periodic_income
+            ? !!d.metadata?.fundamentals?.has_periodic_captures
+            : initialRecipe?.requires_annual_income
+              ? !!d.metadata?.fundamentals?.annual_income_count
+              : !["quality", "quality_value", "value_momentum"].includes(
+                  initial || "",
+                ) || !!d.metadata?.fundamentals?.record_count,
+        )
+      : undefined;
   const [datasetId, setDatasetId] = useState(
-    (
-      snapshotGroups(selectableDatasets).latest.find((d) =>
-        initialRecipe?.requires_periodic_income
-          ? !!d.metadata?.fundamentals?.has_periodic_captures
-          : initialRecipe?.requires_annual_income
-            ? !!d.metadata?.fundamentals?.annual_income_count
-            : !["quality", "quality_value", "value_momentum"].includes(
-                initial || "",
-              ) || !!d.metadata?.fundamentals?.record_count,
-      ) || snapshotGroups(selectableDatasets).latest[0]
-    )?.id ?? "",
+    (preferredReviewDataset ?? latest[0])?.id ?? "",
   );
   const [strategyId, setStrategyId] = useState(initial ?? "momentum");
   const [strategyIds, setStrategyIds] = useState([initial ?? "momentum"]);
@@ -65,7 +69,9 @@ export function TaskDialog({
       .toLowerCase()
       .includes(strategySearch.toLowerCase()),
   );
-  const dataset = state.datasets.find((row) => row.id === datasetId);
+  const dataset = [...latest, ...snapshotOptions.older].find(
+    (row) => row.id === datasetId,
+  );
   const needsFundamentals = ["quality", "quality_value", "value_momentum"].some(
     (id) => selectedStrategies.includes(id),
   );
@@ -168,16 +174,17 @@ export function TaskDialog({
             <option value="" disabled>
               Choose a dataset
             </option>
-            <SnapshotOptions datasets={selectableDatasets} />
+            <SnapshotOptions {...snapshotOptions} />
           </select>
         </label>
         {kind === "backtest" &&
-          !selectableDatasets.length &&
-          state.datasets.some(isPaperSnapshot) && (
+          !latest.length &&
+          state.datasets.some(
+            (d) => isPaperSnapshot(d) || isMembershipBackfill(d),
+          ) && (
             <Notice>
-              Current-only S&amp;P 500 captures such as Paper universe are for
-              current reviews only. Download S&amp;P 500 in Data for historical
-              backtests.
+              Current-only S&amp;P 500 captures and membership backfills are for
+              Paper. Download research data in Data to run a backtest.
             </Notice>
           )}
         {kind === "backtest" ? (

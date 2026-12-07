@@ -2,11 +2,7 @@ import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { allocationPolicySummary, api, download, percent, points } from "./api";
 import { Badge, Notice } from "./components";
-import {
-  backtestSnapshots,
-  snapshotGroups,
-  SnapshotOptions,
-} from "./snapshots";
+import { backtestSnapshotGroups, SnapshotOptions } from "./snapshots";
 import { afterWarmup, ResearchCoverageChoice } from "./dialogs";
 import { RunDetail } from "./Research";
 import type { Metrics, Period, Run, State } from "./types";
@@ -66,13 +62,12 @@ export default function Validation({ state }: { state: State }) {
     queryFn: () => api<Registry>("/research/protocols"),
     refetchInterval: 2500,
   });
-  const selectable = backtestSnapshots(state.datasets);
-  const [requestedDataset, setDataset] = useState(
-    snapshotGroups(selectable).latest[0]?.id ?? "",
-  );
-  const datasetId = selectable.some((d) => d.id === requestedDataset)
+  const snapshotOptions = backtestSnapshotGroups(state.datasets);
+  const { latest, older } = snapshotOptions;
+  const [requestedDataset, setDataset] = useState("");
+  const datasetId = [...latest, ...older].some((d) => d.id === requestedDataset)
     ? requestedDataset
-    : (snapshotGroups(selectable).latest[0]?.id ?? "");
+    : (latest[0]?.id ?? "");
   const ds = state.datasets.find((d) => d.id === datasetId);
   const validationStrategies = state.strategies.filter(
     (strategy) => strategy.validation_available !== false,
@@ -186,7 +181,7 @@ export default function Validation({ state }: { state: State }) {
                   <option value="" disabled>
                     Choose saved data
                   </option>
-                  <SnapshotOptions datasets={selectable} />
+                  <SnapshotOptions {...snapshotOptions} />
                 </select>
               </label>
               <label>

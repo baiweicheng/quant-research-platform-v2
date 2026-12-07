@@ -92,18 +92,21 @@ export function snapshotGroups(datasets: Dataset[]) {
   return { latest: latest.sort(byDate), older: older.sort(byDate) };
 }
 
+function isCompletedMarketSnapshot(dataset: Dataset) {
+  return (
+    dataset.metadata?.bundle_role !== "prices" &&
+    dataset.kind !== "synthetic" &&
+    !isMembershipBackfill(dataset)
+  );
+}
+
 export function savedSnapshotGroups(datasets: Dataset[]) {
   const groups = snapshotGroups(datasets);
   const visible = [...groups.latest, ...groups.older].sort(
     (a, b) =>
       b.end.localeCompare(a.end) || b.created_at.localeCompare(a.created_at),
   );
-  const complete = visible.filter(
-    (d) =>
-      d.metadata?.bundle_role !== "prices" &&
-      d.kind !== "synthetic" &&
-      !isMembershipBackfill(d),
-  );
+  const complete = visible.filter(isCompletedMarketSnapshot);
   const research = complete.find((d) => !isPaperSnapshot(d));
   const paper = complete.find(isPaperSnapshot);
   const other = visible.filter((d) => d !== research && d !== paper);
@@ -118,28 +121,42 @@ export function researchSnapshots(datasets: Dataset[]) {
   return datasets.filter((d) => d.metadata?.bundle_role !== "prices");
 }
 
-export function backtestSnapshots(datasets: Dataset[]) {
-  return researchSnapshots(datasets).filter(
-    (d) => !isCurrentMembershipSnapshot(d),
-  );
+export function backtestSnapshotGroups(datasets: Dataset[]) {
+  const { research, other } = savedSnapshotGroups(datasets);
+  if (!research) {
+    const [practice, ...older] = other.filter((d) => d.kind === "synthetic");
+    return { latest: practice ? [practice] : [], older };
+  }
+  return {
+    latest: [research],
+    older: other.filter(
+      (d) => isCompletedMarketSnapshot(d) && !isPaperSnapshot(d),
+    ),
+  };
 }
 
-export function SnapshotOptions({ datasets }: { datasets: Dataset[] }) {
-  const { latest, older } = snapshotGroups(researchSnapshots(datasets));
+export function SnapshotOptions({
+  latest,
+  older,
+}: ReturnType<typeof snapshotGroups>) {
   return (
     <>
-      <optgroup label="Latest snapshots">
-        {latest.map((dataset) => (
-          <option key={dataset.id} value={dataset.id}>
-            {snapshotLabel(dataset)}
-            {dataset.kind === "synthetic"
-              ? " · Practice"
-              : isPaperSnapshot(dataset)
-                ? " · Current / paper capture"
-                : ""}
-          </option>
-        ))}
-      </optgroup>
+      {!!latest.length && (
+        <optgroup
+          label={latest.length === 1 ? "Latest snapshot" : "Latest snapshots"}
+        >
+          {latest.map((dataset) => (
+            <option key={dataset.id} value={dataset.id}>
+              {snapshotLabel(dataset)}
+              {dataset.kind === "synthetic"
+                ? " · Practice"
+                : isPaperSnapshot(dataset)
+                  ? " · Current / paper capture"
+                  : ""}
+            </option>
+          ))}
+        </optgroup>
+      )}
       {!!older.length && (
         <optgroup label="Older snapshots · reproduce earlier research">
           {older.map((dataset) => (
@@ -147,10 +164,12 @@ export function SnapshotOptions({ datasets }: { datasets: Dataset[] }) {
               {snapshotLabel(dataset)}
               {isPaperSnapshot(dataset)
                 ? " · Current / paper capture"
-                : !dataset.metadata?.fundamentals &&
-                    dataset.metadata?.provider === "alpaca"
-                  ? " · Legacy prices only"
-                  : ""}
+                : dataset.kind === "synthetic"
+                  ? " · Practice"
+                  : !dataset.metadata?.fundamentals &&
+                      dataset.metadata?.provider === "alpaca"
+                    ? " · Legacy prices only"
+                    : ""}
             </option>
           ))}
         </optgroup>

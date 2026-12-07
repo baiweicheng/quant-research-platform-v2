@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { RefreshCw } from "lucide-react";
 import { api } from "./api";
-import { snapshotGroups, snapshotLabel } from "./snapshots";
+import { savedSnapshotGroups, snapshotLabel } from "./snapshots";
 import { Notice } from "./components";
 import type { Dataset } from "./types";
 
@@ -14,8 +14,9 @@ export default function DatasetUpdates({
   datasets: Dataset[];
   preparing?: boolean;
 }) {
-  const available = snapshotGroups(datasets).latest.filter(
-    (d) => d.metadata?.provider === "alpaca",
+  const { research, paper } = savedSnapshotGroups(datasets);
+  const available = [research, paper].filter(
+    (d): d is Dataset => d?.metadata?.provider === "alpaca",
   );
   const [selected, setSelected] = useState("");
   const id = available.some((dataset) => dataset.id === selected)
@@ -105,9 +106,7 @@ export default function DatasetUpdates({
               ? "Checks are in progress and complete automatically"
               : chosen.metadata?.fundamentals
                 ? "Market data + SEC filings"
-                : chosen.metadata?.bundle_role === "prices"
-                  ? "SEC download unfinished · Update completes it"
-                  : "Legacy snapshot · SEC filings will be added"}
+                : "Legacy snapshot · SEC filings will be added"}
           </p>
         )}
         {task.error && <Notice error>{task.error.message}</Notice>}
@@ -116,8 +115,7 @@ export default function DatasetUpdates({
           <p>
             Normal updates backfill new members and check share-class data. A
             new snapshot reuses unchanged inputs and records reviewed
-            corrections. A full download revalidates older prices. Select the
-            newest snapshot in Research after the update.
+            corrections. A full download revalidates older prices.
           </p>
           <p>
             Use these only to retry a stage or refresh one input separately.

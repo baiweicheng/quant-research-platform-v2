@@ -862,6 +862,63 @@ def test_normal_update_keeps_the_combined_dated_research_workflow(
         assert calls[0][0]["start"] == d.metadata["download"]["start"]
 
 
+def test_paper_update_refreshes_the_current_roster_without_combining_history(
+    vendor, monkeypatch
+):
+    from aperture import membership
+    from aperture.dataset_updates import update
+
+    store, provider, state = vendor
+    roster = {
+        "kind": "current",
+        "members": [{"symbol": "ABC", "sector": "Technology"}],
+    }
+
+    def fresh(store, kind):
+        assert kind == "current"
+        return roster
+
+    def refresh(store, kind):
+        assert kind == "current"
+        roster["members"].append({"symbol": "NEW", "sector": "Technology"})
+        return roster
+
+    monkeypatch.setattr(membership, "fresh", fresh)
+    monkeypatch.setattr(membership, "refresh", refresh)
+    monkeypatch.setattr(
+        membership,
+        "refresh_all",
+        lambda *_: pytest.fail("Paper needs the current roster"),
+    )
+    monkeypatch.setattr(
+        "aperture.bundles.download",
+        lambda store, request, progress, provider, *, base, refresh: download(
+            store, request, progress, provider, base
+        ),
+    )
+    original = download(
+        store,
+        {
+            **payload(),
+            "name": "Paper universe",
+            "universe": "sp500_current",
+            "symbols": [],
+        },
+        lambda *_: None,
+        provider,
+    )
+    state["latest"] = date(2017, 2, 10)
+
+    updated = update(store, original["id"], lambda *_: None, provider)
+    assert updated["metadata"]["membership"]["kind"] == "current"
+    assert updated["metadata"]["series_id"] == original["metadata"]["series_id"]
+    assert updated["metadata"]["update"]["parent_dataset_id"] == original["id"]
+    assert updated["symbols"] == ["ABC", "NEW", "SPY"]
+    assert store.dataset(original["id"]).metadata["membership"]["members"] == [
+        {"symbol": "ABC", "sector": "Technology"},
+    ]
+
+
 def test_unknown_dated_input_version_does_not_fall_back_to_legacy_download(vendor):
     from dataclasses import replace
     from aperture.dataset_updates import update

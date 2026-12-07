@@ -88,6 +88,58 @@ it("preserves selection and displays a provider failure", async () => {
   expect(fetcher).toHaveBeenCalledTimes(1);
 });
 
+it("offers only the same latest Research and Paper captures shown in Data", async () => {
+  const latestResearch = { ...sec, end: "2026-12-04" };
+  const paper = {
+    ...sec,
+    id: "paper",
+    name: "Paper universe",
+    end: "2026-12-04",
+    metadata: {
+      provider: "alpaca",
+      bundle_role: "complete",
+      membership: { kind: "current" },
+      series_id: "paper-latest",
+    },
+  } as Dataset;
+  const fetcher = setup([
+    {
+      ...sec,
+      id: "backfill",
+      name: "New S&P members — approval pending + SEC",
+    },
+    {
+      ...paper,
+      id: "old-paper",
+      end: "2026-11-27",
+      metadata: { ...paper.metadata, series_id: "paper-old" },
+    },
+    {
+      ...price,
+      id: "unfinished",
+      end: "2026-12-05",
+      metadata: { ...price.metadata, bundle_role: "prices" },
+    },
+    { ...sec, id: "old-research", end: "2026-11-27" },
+    price,
+    paper,
+    latestResearch,
+  ]);
+  const select = screen.getByLabelText("Dataset to update");
+  expect(select).toHaveValue("sec");
+  expect(
+    Array.from((select as HTMLSelectElement).options, (option) => option.value),
+  ).toEqual(["sec", "paper"]);
+  await userEvent.selectOptions(select, "paper");
+  await userEvent.click(screen.getByRole("button", { name: "Update dataset" }));
+  await waitFor(() =>
+    expect(fetcher).toHaveBeenCalledWith(
+      "/api/datasets/paper/update",
+      expect.anything(),
+    ),
+  );
+});
+
 it("does not offer downloaded updates for practice or CSV snapshots", () => {
   setup([
     { ...price, metadata: {} },

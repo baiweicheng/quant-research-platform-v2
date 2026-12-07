@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
 import {
-  backtestSnapshots,
+  backtestSnapshotGroups,
   savedSnapshotGroups,
   snapshotGroups,
   SnapshotOptions,
@@ -53,11 +53,11 @@ it("keeps twenty versions in one family and omits completed internal price paren
 it("shows latest and older snapshots in separate option groups", () => {
   render(
     <select>
-      <SnapshotOptions datasets={[snapshot(1), snapshot(2)]} />
+      <SnapshotOptions {...snapshotGroups([snapshot(1), snapshot(2)])} />
     </select>,
   );
   expect(
-    screen.getByRole("group", { name: "Latest snapshots" }),
+    screen.getByRole("group", { name: "Latest snapshot" }),
   ).toHaveTextContent("through 2026-11-02");
   expect(
     screen.getByRole("group", { name: /Older snapshots/ }),
@@ -360,7 +360,8 @@ it("prefers historical research snapshots over newer Paper universe captures and
   } as Dataset;
   const groups = snapshotGroups([paperCapture, sp500]);
   expect(groups.latest.map((d) => d.id)).toEqual(["sp500", "paper-capture"]);
-  expect(backtestSnapshots([paperCapture, sp500]).map((d) => d.id)).toEqual([
-    "sp500",
-  ]);
+  expect(backtestSnapshotGroups([paperCapture, sp500])).toEqual({
+    latest: [sp500],
+    older: [],
+  });
 });
