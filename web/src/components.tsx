@@ -141,18 +141,20 @@ export function Notice({
   );
 }
 export function DisclosureCard({
+  id,
   title,
   summary,
   open,
   children,
 }: {
+  id?: string;
   title: string;
   summary?: string;
   open?: boolean;
   children: ReactNode;
 }) {
   return (
-    <details className="card disclosure-card" open={open}>
+    <details id={id} className="card disclosure-card" open={open}>
       <summary>
         <ChevronRight size={18} aria-hidden="true" />
         <span className="disclosure-label">

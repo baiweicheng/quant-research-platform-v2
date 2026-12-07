@@ -4,6 +4,7 @@ import {
   fireEvent,
   act,
   waitFor,
+  within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -336,6 +337,158 @@ it("shows staged dollar orders, actual fill checks and gap acknowledgement", asy
   expect(
     screen.getByRole("button", { name: "Approve & stage at Alpaca" }),
   ).toBeDisabled();
+});
+
+it("collapses plan instructions at broker staging and keeps them accessible after refresh", async () => {
+  const client = new QueryClient();
+  const prepared = {
+    ...savedPlan("first"),
+    staged_orders: [{ symbol: "AAPL", side: "buy", notional: "2000" }],
+    notes: ["Saved plan note"],
+  };
+  const paper = {
+    config: cfg,
+    snapshot,
+    plans: [prepared, savedPlan("second")],
+    orders: [],
+    events: [],
+  };
+  mount(paper, client);
+  const title = await screen.findByText("Plan details");
+  expect(title.closest("details")).toHaveAttribute("open");
+  const instructions = screen.getByText(/1 instructions to stage/);
+  expect(instructions).toBeVisible();
+
+  const staged = {
+    ...paper,
+    plans: [
+      { ...prepared, state: "broker_staged", message: "Accepted by Alpaca" },
+      paper.plans[1],
+    ],
+  };
+  await act(async () => client.setQueryData(["paper"], staged));
+  expect(await screen.findByText("Accepted by Alpaca")).toBeVisible();
+  expect(title.closest("details")).not.toHaveAttribute("open");
+  expect(instructions).not.toBeVisible();
+  expect(screen.getByText("Saved plan note")).not.toBeVisible();
+
+  await userEvent.click(title);
+  expect(instructions).toBeVisible();
+  await act(async () =>
+    client.setQueryData(["paper"], { ...staged, events: [] }),
+  );
+  expect(instructions).toBeVisible();
+
+  await userEvent.selectOptions(
+    screen.getByLabelText("Saved paper plan"),
+    "second",
+  );
+  expect(screen.getByText("Plan details").closest("details")).toHaveAttribute(
+    "open",
+  );
+  await userEvent.selectOptions(
+    screen.getByLabelText("Saved paper plan"),
+    "first",
+  );
+  expect(
+    screen.getByText("Plan details").closest("details"),
+  ).not.toHaveAttribute("open");
+});
+
+it("starts both order lists collapsed and sorts lifecycle by broker submission time", async () => {
+  const order = {
+    plan_id: "plan",
+    side: "buy",
+    state: "accepted",
+    request: { notional: "100", type: "market" },
+  };
+  mount({
+    config: cfg,
+    snapshot: {
+      ...snapshot,
+      positions: [
+        {
+          symbol: "AAPL",
+          qty: "1",
+          market_value: "200",
+          unrealized_pl: "19.50",
+        },
+        {
+          symbol: "MSFT",
+          qty: "1",
+          market_value: "330",
+          unrealized_pl: "-10.50",
+        },
+        { symbol: "SPY", qty: "1", market_value: "650", unrealized_pl: "0" },
+      ],
+      open_orders: [
+        {
+          id: "one",
+          symbol: "AAPL",
+          side: "buy",
+          status: "accepted",
+          filled_qty: "0",
+          qty: "1",
+        },
+      ],
+    },
+    plans: [],
+    orders: [
+      {
+        ...order,
+        client_id: "earlier",
+        symbol: "MSFT",
+        updated_at: "2026-12-06T20:00:00Z",
+        broker: { submitted_at: "2026-12-04T16:00:00-05:00" },
+      },
+      {
+        ...order,
+        client_id: "undated",
+        symbol: "SPY",
+        updated_at: "2026-12-06T21:00:00Z",
+        broker: null,
+      },
+      {
+        ...order,
+        client_id: "later",
+        symbol: "AAPL",
+        updated_at: "2026-12-05T00:00:00Z",
+        broker: { submitted_at: "2026-12-04T22:00:00Z" },
+      },
+    ],
+    events: [],
+  });
+  const positions = within(
+    await screen.findByRole("region", { name: "Current positions" }),
+  );
+  expect(positions.getByText("+$19.50")).toHaveClass("positive");
+  expect(positions.getByText("-$10.50")).toHaveClass("paper-loss");
+  expect(positions.getByText("$0.00")).not.toHaveClass("positive");
+  expect(positions.getByText("$0.00")).not.toHaveClass("paper-loss");
+
+  const openOrders = screen.getByText("1 open at last account check");
+  expect(openOrders.closest("details")).not.toHaveAttribute("open");
+  await userEvent.click(openOrders);
+  expect(
+    screen.getByRole("region", { name: "Current broker orders" }),
+  ).toBeVisible();
+
+  const lifecycle = screen.getByText("Paper order lifecycle");
+  expect(lifecycle.closest("details")).not.toHaveAttribute("open");
+  await userEvent.click(lifecycle);
+  const history = within(
+    screen.getByRole("region", { name: "Recorded paper orders" }),
+  );
+  expect(
+    history.getByRole("columnheader", { name: "Submitted" }),
+  ).toHaveAttribute("aria-sort", "descending");
+  expect(
+    history
+      .getAllByRole("row")
+      .slice(1)
+      .map((row) => row.firstElementChild?.textContent),
+  ).toEqual(["AAPL", "MSFT", "SPY"]);
+  expect(history.getByText("Unavailable")).toBeVisible();
 });
 
 it("offers a fresh review after expired orders and never directly resends them", async () => {

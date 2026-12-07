@@ -1,8 +1,16 @@
-import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowRight,
   Check,
+  ChevronDown,
   CircleAlert,
   Download,
   RefreshCw,
@@ -140,6 +148,7 @@ type Order = {
   };
   broker?: {
     id?: string;
+    submitted_at?: string | null;
     filled_qty?: string;
     filled_avg_price?: string;
     reason?: string;
@@ -290,11 +299,16 @@ export function PaperPerformance() {
         }
       : null;
   return (
-    <section className="card overview-performance">
+    <section
+      className="card overview-performance"
+      id="paper-performance"
+      aria-labelledby="paper-performance-title"
+      tabIndex={-1}
+    >
       <div className="card-header">
         <div>
           <span className="eyebrow">PAPER ACCOUNT PERFORMANCE</span>
-          <h2>Your actual paper history.</h2>
+          <h2 id="paper-performance-title">Your actual paper history.</h2>
           <p>
             {window
               ? `${shortDate(window.start)} – ${shortDate(window.end)}`
@@ -468,6 +482,171 @@ function PaperStatusBadge({
   );
 }
 
+function PaperPlanDetails({ plan: p }: { plan: Plan }) {
+  const trades = p.changes.length;
+  return (
+    <DisclosureCard
+      title="Plan details"
+      summary={`${trades} proposed ${trades === 1 ? "trade" : "trades"} · Order instructions & notes`}
+      open={p.state !== "broker_staged" && p.state !== "complete"}
+    >
+      <div className="card-body paper-plan-detail-body">
+        <div
+          className="table-scroll paper-plan-trades"
+          role="region"
+          aria-label="Proposed trades"
+          tabIndex={0}
+        >
+          <table>
+            <thead>
+              <tr>
+                <th>Stock</th>
+                <th>Action</th>
+                <th>Before</th>
+                <th>Target</th>
+                <th>
+                  {p.staged_orders ? "Reference shares" : "Maximum shares"}
+                </th>
+                <th>Reference dollars</th>
+              </tr>
+            </thead>
+            <tbody>
+              {p.changes.map((c) => (
+                <tr key={`${c.symbol}-${c.side}`}>
+                  <td>
+                    {c.symbol}
+                    <small>{c.sector}</small>
+                  </td>
+                  <td>{c.side}</td>
+                  <td>{percent(Number(c.before_weight))}</td>
+                  <td>{percent(Number(c.target_weight))}</td>
+                  <td>{c.quantity}</td>
+                  <td>{money(c.max_notional)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {!p.changes.length && (
+          <p>No orders are needed under this allocation.</p>
+        )}
+        {p.staged_orders && (
+          <Notice>
+            {p.staged_orders.length} instructions to stage:{" "}
+            {p.staged_orders
+              .map(
+                (o) =>
+                  `${o.side} ${o.symbol} ${o.notional ? money(o.notional) : `${o.qty} shares`}`,
+              )
+              .join(" · ")}
+            .{" "}
+            {p.deferred_buys?.length
+              ? `Deferred buys: ${p.deferred_buys.map((o) => `${o.symbol} ${money(o.amount)}`).join(" · ")}. Prepare a fresh review when cash/capacity is available.`
+              : p.config?.funding_policy === "paper_margin"
+                ? "All reviewed dollar budgets are included; paper margin may bridge sale proceeds."
+                : "No sale-dependent buy amounts are included."}
+          </Notice>
+        )}
+        {p.funding && p.config?.funding_policy === "paper_margin" && (
+          <Notice>
+            Cash after all trades at reference prices:{" "}
+            {money(p.funding.reference_cash_after)}. Simulated debit if all buys
+            fill before sells: {money(p.funding.debit_if_buys_fill_first)}.
+            These are estimates; failed sells or price gaps can leave an
+            overnight debit. No running app is required for accepted orders, and
+            no automatic liquidation is scheduled.
+          </Notice>
+        )}
+        {!!p.preparation_exclusions?.length && (
+          <Notice>
+            Unavailable for this review{" "}
+            {p.preparation_exclusions
+              .slice(0, 5)
+              .map((entry) => entry.symbol)
+              .join(", ")}
+            {p.preparation_exclusions.length > 5 &&
+              ` and ${p.preparation_exclusions.length - 5} more`}
+            . See <strong>Signals, filings &amp; excluded stocks</strong> for
+            details.
+          </Notice>
+        )}
+        {p.notes.map((n) => (
+          <p className="field-hint" key={n}>
+            {n}
+          </p>
+        ))}
+        <Notice>
+          Free-source inputs remain exploratory. Inspect excluded stocks and
+          filings.{" "}
+          {p.staged_orders
+            ? "Market buys use the displayed dollar budgets; actual shares and portfolio weights depend on fills. Closing Aperture does not cancel accepted orders. Deferred amounts require a fresh review."
+            : "Buy quantities may shrink within the reviewed dollar/target/cash bounds; material changes require a fresh review."}
+        </Notice>
+      </div>
+    </DisclosureCard>
+  );
+}
+
+function PaperLayout({
+  sections,
+  children,
+}: {
+  sections: { id: string; label: string }[];
+  children: ReactNode;
+}) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  return (
+    <div className="paper-layout">
+      <nav
+        className="paper-section-nav"
+        aria-label="Paper portfolio sections"
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) {
+            setMenuOpen(false);
+          }
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Escape" && menuOpen) {
+            setMenuOpen(false);
+            event.currentTarget.querySelector("button")?.focus();
+          }
+        }}
+      >
+        <p>On this page</p>
+        <button
+          className="paper-section-toggle"
+          aria-expanded={menuOpen}
+          aria-controls="paper-section-links"
+          onClick={() => setMenuOpen(!menuOpen)}
+        >
+          Jump to section <ChevronDown size={16} aria-hidden="true" />
+        </button>
+        <ul id="paper-section-links">
+          {sections.map(({ id, label }) => (
+            <li key={id}>
+              <button
+                onClick={() => {
+                  const section = document.getElementById(id);
+                  if (!section) return;
+                  const target =
+                    section.querySelector<HTMLElement>(":scope > summary") ??
+                    section;
+                  setMenuOpen(false);
+                  target.focus({ preventScroll: true });
+                  section.scrollIntoView({ block: "start" });
+                }}
+              >
+                {label}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </nav>
+      <div className="paper-workspace">{children}</div>
+    </div>
+  );
+}
+
 export default function PaperWorkspace({ state }: { state: State }) {
   const query = usePaper();
   const action = useAction();
@@ -481,6 +660,7 @@ export default function PaperWorkspace({ state }: { state: State }) {
   const archivedStrategy = data?.archived_strategy;
   const settingsIssue = data?.settings_issue;
   const canPrepare = !archivedStrategy && !settingsIssue;
+  const needsApproval = !!cfg && canPrepare && !data?.approval;
   const canResume = cfg?.paused && canPrepare;
   const snap = data?.snapshot;
   const cash = usePaperCash(snap);
@@ -543,6 +723,37 @@ export default function PaperWorkspace({ state }: { state: State }) {
       ),
     ),
   );
+  const orderHistory = (data?.orders ?? [])
+    .map((order) => {
+      const date = new Date(order.broker?.submitted_at ?? "");
+      return { order, submittedAt: Number.isNaN(date.getTime()) ? null : date };
+    })
+    .sort(
+      (a, b) =>
+        (b.submittedAt?.getTime() ?? 0) - (a.submittedAt?.getTime() ?? 0),
+    );
+  const sections = [
+    { id: "paper-account", label: "Account overview" },
+    { id: "paper-policy", label: "Strategy & policy" },
+  ];
+  if (needsApproval)
+    sections.push({ id: "paper-approval", label: "Strategy approval" });
+  if (cfg)
+    sections.push({
+      id: "paper-review",
+      label: monthly ? "Month-end review" : "Weekly review",
+    });
+  if (snap)
+    sections.push(
+      { id: "paper-positions", label: "Current positions" },
+      { id: "paper-open-orders", label: "Open broker orders" },
+    );
+  if (orderHistory.length)
+    sections.push({ id: "paper-order-lifecycle", label: "Order lifecycle" });
+  if (snap)
+    sections.push({ id: "paper-performance", label: "Account performance" });
+  if (data?.events?.length)
+    sections.push({ id: "paper-activity", label: "Paper activity" });
   useEffect(() => {
     setAcknowledgedPlan(null);
   }, [p?.id, p?.state]);
@@ -586,9 +797,11 @@ export default function PaperWorkspace({ state }: { state: State }) {
     });
   }
   return (
-    <div className="paper-workspace">
+    <PaperLayout sections={sections}>
       <div className="page-heading">
-        <h1>Paper portfolio</h1>
+        <h1 id="paper-account" tabIndex={-1}>
+          Paper portfolio
+        </h1>
         <button
           className="button secondary"
           disabled={action.isPending}
@@ -846,7 +1059,9 @@ export default function PaperWorkspace({ state }: { state: State }) {
       )}
       <section
         className="card paper-policy"
+        id="paper-policy"
         aria-labelledby="paper-policy-title"
+        tabIndex={-1}
       >
         <div className="card-header">
           <div>
@@ -1109,7 +1324,7 @@ export default function PaperWorkspace({ state }: { state: State }) {
           </div>
         )}
       </section>
-      {cfg && canPrepare && !data?.approval && (
+      {cfg && needsApproval && (
         <Approval
           key={cfg.hash}
           cfg={cfg}
@@ -1134,7 +1349,9 @@ export default function PaperWorkspace({ state }: { state: State }) {
       {cfg && (
         <section
           className="card paper-review"
+          id="paper-review"
           aria-labelledby="paper-review-title"
+          tabIndex={-1}
         >
           <div className="card-header">
             <h2 id="paper-review-title">
@@ -1277,101 +1494,7 @@ export default function PaperWorkspace({ state }: { state: State }) {
                     closing prices. Aim to rebalance at month-end.
                   </Notice>
                 )}
-                <div
-                  className="table-scroll paper-plan-trades"
-                  role="region"
-                  aria-label="Proposed trades"
-                  tabIndex={0}
-                >
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Stock</th>
-                        <th>Action</th>
-                        <th>Before</th>
-                        <th>Target</th>
-                        <th>
-                          {p.staged_orders
-                            ? "Reference shares"
-                            : "Maximum shares"}
-                        </th>
-                        <th>Reference dollars</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {p.changes.map((c) => (
-                        <tr key={`${c.symbol}-${c.side}`}>
-                          <td>
-                            {c.symbol}
-                            <small>{c.sector}</small>
-                          </td>
-                          <td>{c.side}</td>
-                          <td>{percent(Number(c.before_weight))}</td>
-                          <td>{percent(Number(c.target_weight))}</td>
-                          <td>{c.quantity}</td>
-                          <td>{money(c.max_notional)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-                {!p.changes.length && (
-                  <p>No orders are needed under this allocation.</p>
-                )}
-                {p.staged_orders && (
-                  <Notice>
-                    {p.staged_orders.length} instructions to stage:{" "}
-                    {p.staged_orders
-                      .map(
-                        (o) =>
-                          `${o.side} ${o.symbol} ${o.notional ? money(o.notional) : `${o.qty} shares`}`,
-                      )
-                      .join(" · ")}
-                    .{" "}
-                    {p.deferred_buys?.length
-                      ? `Deferred buys: ${p.deferred_buys.map((o) => `${o.symbol} ${money(o.amount)}`).join(" · ")}. Prepare a fresh review when cash/capacity is available.`
-                      : p.config?.funding_policy === "paper_margin"
-                        ? "All reviewed dollar budgets are included; paper margin may bridge sale proceeds."
-                        : "No sale-dependent buy amounts are included."}
-                  </Notice>
-                )}
-                {p.funding && p.config?.funding_policy === "paper_margin" && (
-                  <Notice>
-                    Cash after all trades at reference prices:{" "}
-                    {money(p.funding.reference_cash_after)}. Simulated debit if
-                    all buys fill before sells:{" "}
-                    {money(p.funding.debit_if_buys_fill_first)}. These are
-                    estimates; failed sells or price gaps can leave an overnight
-                    debit. No running app is required for accepted orders, and
-                    no automatic liquidation is scheduled.
-                  </Notice>
-                )}
-                {!!p.preparation_exclusions?.length && (
-                  <Notice>
-                    Unavailable for this review{" "}
-                    {p.preparation_exclusions
-                      .slice(0, 5)
-                      .map((entry) => entry.symbol)
-                      .join(", ")}
-                    {p.preparation_exclusions.length > 5 &&
-                      ` and ${p.preparation_exclusions.length - 5} more`}
-                    . See{" "}
-                    <strong>Signals, filings &amp; excluded stocks</strong> for
-                    details.
-                  </Notice>
-                )}
-                {p.notes.map((n) => (
-                  <p className="field-hint" key={n}>
-                    {n}
-                  </p>
-                ))}
-                <Notice>
-                  Free-source inputs remain exploratory. Inspect excluded stocks
-                  and filings.{" "}
-                  {p.staged_orders
-                    ? "Market buys use the displayed dollar budgets; actual shares and portfolio weights depend on fills. Closing Aperture does not cancel accepted orders. Deferred amounts require a fresh review."
-                    : "Buy quantities may shrink within the reviewed dollar/target/cash bounds; material changes require a fresh review."}
-                </Notice>
+                <PaperPlanDetails key={p.id} plan={p} />
                 {canUsePlan && p.state === "prepared" && (
                   <div className="validation-actions">
                     <label className="check-label">
@@ -1486,10 +1609,15 @@ export default function PaperWorkspace({ state }: { state: State }) {
         </section>
       )}
       {snap && (
-        <section className="card">
+        <section
+          className="card"
+          id="paper-positions"
+          aria-labelledby="paper-positions-title"
+          tabIndex={-1}
+        >
           <div className="card-header">
             <div>
-              <h2>Actual positions & broker orders</h2>
+              <h2 id="paper-positions-title">Current positions</h2>
               <p>
                 Broker records are authoritative. Refresh after manual account
                 changes.
@@ -1497,90 +1625,132 @@ export default function PaperWorkspace({ state }: { state: State }) {
             </div>
             <Badge>{snap.positions.length} positions</Badge>
           </div>
-          <div className="table-scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th>Stock</th>
-                  <th>Shares</th>
-                  <th>Market value</th>
-                  <th>Weight</th>
-                  <th>Unrealized P/L</th>
-                </tr>
-              </thead>
-              <tbody>
-                {snap.positions.map((r) => (
-                  <tr key={r.symbol}>
-                    <td>{r.symbol}</td>
-                    <td>{r.qty}</td>
-                    <td>{money(r.market_value)}</td>
-                    <td>
-                      {percent(Number(r.market_value) / Number(snap.equity))}
-                    </td>
-                    <td>{money(r.unrealized_pl)}</td>
+          {snap.positions.length ? (
+            <div
+              className="table-scroll"
+              role="region"
+              aria-label="Current position holdings"
+              tabIndex={0}
+            >
+              <table>
+                <thead>
+                  <tr>
+                    <th>Stock</th>
+                    <th>Shares</th>
+                    <th>Market value</th>
+                    <th>Weight</th>
+                    <th>Unrealized P/L</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="card-body">
-            {!snap.positions.length && (
-              <p>No stock positions at the last account check.</p>
-            )}
-            <h3>Open orders at broker</h3>
-            {snap.open_orders.length ? (
-              <div className="table-scroll">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Stock</th>
-                      <th>Side</th>
-                      <th>Status</th>
-                      <th>Filled / requested</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {snap.open_orders.map((o) => (
-                      <tr key={o.id}>
-                        <td>{o.symbol}</td>
-                        <td>{o.side}</td>
-                        <td>{o.status}</td>
+                </thead>
+                <tbody>
+                  {snap.positions.map((position) => {
+                    const pnl = Number(position.unrealized_pl);
+                    return (
+                      <tr key={position.symbol}>
+                        <td>{position.symbol}</td>
+                        <td>{position.qty}</td>
+                        <td>{money(position.market_value)}</td>
                         <td>
-                          {o.filled_qty} shares /{" "}
-                          {o.notional
-                            ? money(o.notional)
-                            : `${o.qty ?? "—"} shares`}
+                          {percent(
+                            Number(position.market_value) / Number(snap.equity),
+                          )}
+                        </td>
+                        <td
+                          className={
+                            pnl > 0
+                              ? "positive"
+                              : pnl < 0
+                                ? "paper-loss"
+                                : undefined
+                          }
+                        >
+                          {pnl > 0 ? "+" : ""}
+                          {money(pnl)}
                         </td>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <p>No open broker orders at the last check.</p>
-            )}
-          </div>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="card-body">
+              No stock positions at the last account check.
+            </p>
+          )}
         </section>
       )}
-      {!!data?.orders?.length && (
+      {snap && (
         <DisclosureCard
-          title="Paper order lifecycle"
+          id="paper-open-orders"
+          title="Open broker orders"
           summary={
-            data.orders.length + " recorded · Fills, prices & broker status"
+            snap.open_orders.length
+              ? `${snap.open_orders.length} open at last account check`
+              : "None at last account check"
           }
-          open={data.orders.some(
-            (order) => !terminalOrderStates.includes(order.state),
+        >
+          {snap.open_orders.length ? (
+            <div
+              className="table-scroll"
+              role="region"
+              aria-label="Current broker orders"
+              tabIndex={0}
+            >
+              <table>
+                <thead>
+                  <tr>
+                    <th>Stock</th>
+                    <th>Side</th>
+                    <th>Status</th>
+                    <th>Filled / requested</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {snap.open_orders.map((o) => (
+                    <tr key={o.id}>
+                      <td>{o.symbol}</td>
+                      <td>{o.side}</td>
+                      <td>{o.status}</td>
+                      <td>
+                        {o.filled_qty} shares /{" "}
+                        {o.notional
+                          ? money(o.notional)
+                          : `${o.qty ?? "—"} shares`}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="card-body">
+              No open broker orders at the last check.
+            </p>
           )}
+        </DisclosureCard>
+      )}
+      {data && !!orderHistory.length && (
+        <DisclosureCard
+          id="paper-order-lifecycle"
+          title="Paper order lifecycle"
+          summary={`${orderHistory.length} recorded · ${data.uncertain_order_ids?.length ? `${data.uncertain_order_ids.length} uncertain` : "Fills, prices & broker status"}`}
         >
           <p className="card-body">
             Partial, rejected and uncertain orders remain in this record across
             restarts.
           </p>
-          <div className="table-scroll">
+          <div
+            className="table-scroll"
+            role="region"
+            aria-label="Recorded paper orders"
+            tabIndex={0}
+          >
             <table>
               <thead>
                 <tr>
                   <th>Stock</th>
+                  <th aria-sort="descending">Submitted</th>
                   <th>Action</th>
                   <th>Status</th>
                   <th>Order type</th>
@@ -1593,9 +1763,18 @@ export default function PaperWorkspace({ state }: { state: State }) {
                 </tr>
               </thead>
               <tbody>
-                {data.orders.map((o) => (
+                {orderHistory.map(({ order: o, submittedAt }) => (
                   <tr key={o.client_id}>
                     <td>{o.symbol}</td>
+                    <td>
+                      {submittedAt ? (
+                        <time dateTime={submittedAt.toISOString()}>
+                          {submittedAt.toLocaleString()}
+                        </time>
+                      ) : (
+                        "Unavailable"
+                      )}
+                    </td>
                     <td>{o.side}</td>
                     <td>
                       {o.state === "closed_unconfirmed"
@@ -1674,6 +1853,7 @@ export default function PaperWorkspace({ state }: { state: State }) {
       {snap && <PaperPerformance />}
       {!!data?.events?.length && (
         <DisclosureCard
+          id="paper-activity"
           title="Paper activity"
           summary="Latest account and order events"
         >
@@ -1688,7 +1868,7 @@ export default function PaperWorkspace({ state }: { state: State }) {
           </div>
         </DisclosureCard>
       )}
-    </div>
+    </PaperLayout>
   );
 }
 function Approval({
@@ -1707,11 +1887,16 @@ function Approval({
   const [ack, setAck] = useState(false);
   const phrase = `APPROVE PAPER ${cfg.strategy_id} ${cfg.strategy_version}`;
   return (
-    <section className="card">
+    <section
+      className="card"
+      id="paper-approval"
+      aria-labelledby="paper-approval-title"
+      tabIndex={-1}
+    >
       <div className="card-header">
         <div>
           <span className="eyebrow">YOUR EXPLICIT DECISION</span>
-          <h2>Approve this strategy for paper use</h2>
+          <h2 id="paper-approval-title">Approve this strategy for paper use</h2>
           <p>
             Approval binds this strategy version, risk policy, universe and
             checked paper account.
