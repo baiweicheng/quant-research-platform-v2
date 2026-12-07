@@ -1,6 +1,6 @@
 # Liquidity and Payout Balance
 
-Liquidity and Payout Balance v1.2.0 is available in **Research → Strategy library**. It combines the stock proposals from the published Liquidity and Volatility Rotation and Payout Stability rules in equal proportions. The liquidity basket follows sustained participation and uses a rebound rule during broad market declines. The payout basket favors profitable issuers with consistent cash distributions. Combining them can reduce swings relative to SPY when the two signals favor different stocks. [Liquidity rules](LIQUIDITY_VOLATILITY_ROTATION.md) · [Payout rules](PAYOUT_STABILITY.md)
+Liquidity and Payout Balance v1.2.0 is archived in Aperture. It combines the stock proposals from the published Liquidity and Volatility Rotation and Payout Stability rules in equal proportions. The liquidity basket follows sustained participation and uses a rebound rule during broad market declines. The payout basket favors profitable issuers with consistent cash distributions. Combining them can reduce swings relative to SPY when the two signals favor different stocks. [Liquidity rules](LIQUIDITY_VOLATILITY_ROTATION.md) · [Payout rules](PAYOUT_STABILITY.md)
 
 ## Portfolio rules
 

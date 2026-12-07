@@ -1,5 +1,7 @@
 # Balance Sheet and Stable Liquidity
 
+This strategy is archived in Aperture. The rules and development evidence below are retained for reference.
+
 Balance Sheet and Stable Liquidity v1.2.0 is a research strategy for dated S&P 500 membership. It allocates one third each to three stock baskets with different selection rules. All baskets require positive comparable net income from an original 10-Q or 10-K filed before the decision and within the previous 150 days. Issuers need 253 timely price sessions through the close and at least ten positive-volume sessions in the latest 20.
 
 | Basket | Screen and rank |

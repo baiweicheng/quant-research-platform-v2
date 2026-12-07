@@ -587,6 +587,9 @@ HIDDEN_STRATEGIES = frozenset(
         "payout_stability_price",
         "profitable_liquidity_leaders",
         "session_strength_liquidity",
+        "balance_sheet_and_stable_liquidity",
+        "cash_backed_sector_leaders",
+        "liquidity_payout_balance",
     }
 )
 ARCHIVED_STRATEGIES = frozenset({"quality", "quality_value"}) | HIDDEN_STRATEGIES

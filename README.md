@@ -72,7 +72,7 @@ Downloads and updates include the required source checks automatically. There is
 
 **Payout Stability** and **Payout Stability and Post-Distribution Price Strength** are available for research. Both rank the consistency of cash dividends, and the combined version also ranks stock returns after a payout. Payout Stability was the finalist for that study. [Rules and development results](docs/PAYOUT_STABILITY.md)
 
-**Liquidity and Payout Balance** combines liquid price leaders and consistent dividend payers in one weekly stock portfolio. It qualified on the reused pre-2024 development dates with a 4.73-point annualized lead and a 4.47% maximum drawdown relative to SPY. [Rules and validation settings](docs/LIQUIDITY_PAYOUT_BALANCE.md)
+**Earnings-Weighted Diversification** is available in Research and Paper Settings. It combines filed earnings, liquidity rotation and payout stability in one weekly portfolio. [Rules and validation settings](docs/EARNINGS_WEIGHTED_DIVERSIFICATION.md)
 
 To start fresh, open **Data → Workspace maintenance → Reset workspace**. Review the preview, type **RESET WORKSPACE**, then choose **Reset permanently**. The reset clears saved research and downloads and preserves paper trading history and configuration. See the [workspace reset details](docs/RESEARCH_LIBRARY.md#reset-the-research-workspace).
 

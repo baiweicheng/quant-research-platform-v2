@@ -1,5 +1,7 @@
 # Cash-Backed Sector Leaders
 
+This strategy is archived in Aperture. The rules and development evidence below are retained for reference.
+
 Cash-Backed Sector Leaders v1.2.0 is a research strategy that holds up to 20 S&P 500 stocks. It favors companies with cash reserves, higher returns on assets and slower asset growth when their sectors show relative price strength.
 
 ## Weekly decisions

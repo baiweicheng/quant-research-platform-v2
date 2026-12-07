@@ -44,7 +44,7 @@ def test_aggregate_caps_apply_to_merged_sectors_and_retention():
     assert retained == 0
 
 
-def test_current_recipe_is_available_for_research_only():
+def test_archived_recipe_retains_its_research_definition():
     recipe = strategy(STRATEGY_ID)
     assert recipe["version"] == "1.2.0"
     assert recipe["validation_inputs"] == {
@@ -52,7 +52,7 @@ def test_current_recipe_is_available_for_research_only():
         "coverage_mode": "strict",
         "dividend_model": "ex_date",
     }
-    with pytest.raises(ResearchError, match="research only"):
+    with pytest.raises(ResearchError, match="is archived"):
         paper_strategy(STRATEGY_ID)
 
 

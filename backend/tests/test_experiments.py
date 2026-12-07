@@ -86,9 +86,6 @@ def test_archived_strategy_is_unavailable_to_research_and_queued_jobs(
             "momentum",
             "value_momentum",
             "liquidity_volatility_rotation",
-            "liquidity_payout_balance",
-            "cash_backed_sector_leaders",
-            "balance_sheet_and_stable_liquidity",
             "diversified_earnings_size",
         }
         registry = client.get("/api/research/protocols").json()
@@ -129,22 +126,13 @@ def test_archived_strategy_is_unavailable_to_research_and_queued_jobs(
     assert protocol(store, p["id"])["holdout_state"] == "locked"
 
 
-@pytest.mark.parametrize(
-    "identifier",
-    [
-        "liquidity_payout_balance",
-        "cash_backed_sector_leaders",
-        "balance_sheet_and_stable_liquidity",
-        "diversified_earnings_size",
-    ],
-)
-def test_qualified_recipes_freeze_registered_validation_inputs(
-    experiment, monkeypatch, identifier
+def test_earnings_weighted_freezes_registered_validation_inputs(
+    experiment, monkeypatch
 ):
     store, dataset, data = experiment
     monkeypatch.setattr("aperture.experiments.research_dataset", lambda *_: dataset)
     path = "/api/research/protocols"
-    payload = {**data, "strategy_id": identifier}
+    payload = {**data, "strategy_id": "diversified_earnings_size"}
     with TestClient(create_app(store.path, None), headers=HEADER) as client:
         for extra in (
             {"cost_profile": "standard"},
