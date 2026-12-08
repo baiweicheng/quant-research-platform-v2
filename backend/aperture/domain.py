@@ -124,6 +124,7 @@ class Dataset:
     periodic_income: dict[str, list["IncomeReport"]] = field(
         default_factory=dict, repr=False
     )
+    dated_sector_history: tuple[dict, ...] | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)
@@ -544,6 +545,26 @@ STRATEGIES = [
         },
         "frequency": "weekly",
         "calendar_year_comparison": True,
+    },
+    {
+        "id": "sector_peer_catchup",
+        "version": "1.0.0",
+        "name": "Sector Peer Catch-up",
+        "category": "Technical",
+        "description": "Buy stocks that have lagged a broad positive move among peers in their sector. Review weekly and refresh the basket every four weeks.",
+        "definition": "Compare each stock's 21-session total return with SPY and with the median of its eligible sector peers, excluding the stock itself. When peers beat SPY and the stock trails its peers, multiply the peers' excess log return by the lag, capped at that excess. Give each available sector one slot and distribute the rest by trailing dollar liquidity up to five slots per sector. Rank within each sector, select up to 20 issuers and keep eligible picks between four-week refreshes. Rebalance targets at the next open.",
+        "inputs": "Dated S&P 500 membership, archived sector and issuer labels, 63 sessions of dollar liquidity, and split- and distribution-aware stock and SPY returns. For periods after 2023, add dated sectors to the Research snapshot in Data.",
+        "risk": "The 2019–2023 Higher-cost development result led SPY by 4.81 annualized percentage points and reached 9.39% relative drawdown. Released for research under a one-time exception to the 8% development cap.",
+        "implemented": True,
+        "research_only": True,
+        "requires_dated_sectors": True,
+        "frequency": "weekly",
+        "calendar_year_comparison": True,
+        "validation_inputs": {
+            "cost_profile": "higher",
+            "coverage_mode": "strict",
+            "dividend_model": "ex_date",
+        },
     },
 ]
 

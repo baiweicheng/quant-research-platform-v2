@@ -284,6 +284,19 @@ def create_app(
             raise ResearchError("Choose actual saved market data for sector refresh.")
         return store.enqueue("sector_update", {"dataset_id": identifier})
 
+    @app.post("/api/datasets/{identifier}/dated-sectors", status_code=202)
+    def add_dated_sectors(identifier: str):
+        from .dated_sectors import historical_market
+
+        body = next((d for d in store.datasets() if d["id"] == identifier), None)
+        if (
+            body is None
+            or body["kind"] != "imported"
+            or not historical_market(body.get("metadata", {}))
+        ):
+            raise ResearchError("Choose an available S&P 500 Research snapshot.")
+        return store.enqueue("dated_sector_update", {"dataset_id": identifier})
+
     @app.get("/api/research/protocols")
     def research_protocols():
         from .experiments import protocols, history
@@ -709,6 +722,16 @@ def create_app(
                 raise ResearchError(
                     "Starting capital must be between $100 and $1 billion."
                 )
+        if recipe.get("requires_dated_sectors"):
+            from . import calendar
+            from .dated_sectors import require_coverage
+
+            end = date.fromisoformat(summary["end"])
+            if kind == "backtest":
+                sessions = calendar.sessions(payload.start, payload.end)
+                if sessions:
+                    end = sessions[-1]
+            require_coverage(summary["kind"], summary.get("metadata", {}), end)
         return payload.model_dump(mode="json")
 
     @app.post("/api/tasks/backtests", status_code=202)

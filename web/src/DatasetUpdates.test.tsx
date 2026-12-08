@@ -181,3 +181,20 @@ it("refreshes filed share units against saved prices without a market download",
   );
   expect(fetcher).toHaveBeenCalledTimes(1);
 });
+
+it("adds dated sectors to the selected Research snapshot for later tests", async () => {
+  const fetcher = setup();
+  await userEvent.click(screen.getByText("More refresh options"));
+  expect(
+    screen.getByText(/needs dated sectors for tests after 2023/),
+  ).toBeVisible();
+  await userEvent.click(
+    screen.getByRole("button", { name: "Add dated sectors" }),
+  );
+  await waitFor(() =>
+    expect(fetcher).toHaveBeenCalledWith(
+      "/api/datasets/sec/dated-sectors",
+      expect.anything(),
+    ),
+  );
+});

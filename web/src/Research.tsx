@@ -751,16 +751,19 @@ export function RunDetail({
               run.strategy.id,
             )}
           />
-          {run.sector_classification?.warning && (
-            <p className="field-hint">{run.sector_classification.warning}</p>
-          )}
-          {!run.sector_classification && (
-            <p className="field-hint">
-              This saved result predates sector coverage auditing. Its original
-              classifications and returns are preserved; refresh sectors in Data
-              and select the new snapshot for another backtest.
-            </p>
-          )}
+          {!run.strategy.requires_dated_sectors &&
+            run.sector_classification?.warning && (
+              <p className="field-hint">{run.sector_classification.warning}</p>
+            )}
+          {!run.strategy.requires_dated_sectors &&
+            !run.sector_classification && (
+              <p className="field-hint">
+                This saved result predates sector coverage auditing. Its
+                original classifications and returns are preserved; refresh
+                sectors in Data and select the new snapshot for another
+                backtest.
+              </p>
+            )}
           <details className="details">
             <summary>Execution, dividends & benchmark</summary>
             <p>{run.execution_model}</p>

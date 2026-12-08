@@ -210,7 +210,31 @@ export function FactorAvailability({
   const selected = decisions.filter(
     (d) => d.session >= start && d.session <= end,
   );
-  const audited = selected.filter((d) => d.factor_coverage);
+  const audited = selected.filter((d) => d.factor_coverage?.factors);
+  const dated = selected.flatMap(({ factor_coverage: coverage }) =>
+    coverage?.dated_identity_and_sector === undefined
+      ? []
+      : [
+          {
+            total: coverage.members,
+            labeled: coverage.dated_identity_and_sector,
+          },
+        ],
+  );
+  if (!audited.length && dated.length) {
+    const labeled = dated.reduce((sum, row) => sum + row.labeled, 0);
+    const total = dated.reduce((sum, row) => sum + row.total, 0);
+    return (
+      <Notice>
+        <strong>Dated sector and issuer coverage · selected period</strong>
+        <p>
+          {labeled.toLocaleString()} of {total.toLocaleString()} stock/date
+          checks had visible classifications. The strategy also requires
+          complete signal prices and dollar liquidity.
+        </p>
+      </Notice>
+    );
+  }
   if (!audited.length)
     return expected ? (
       <Notice>
@@ -226,7 +250,7 @@ export function FactorAvailability({
   > = {};
   for (const decision of audited) {
     for (const [key, counts] of Object.entries(
-      decision.factor_coverage!.factors,
+      decision.factor_coverage!.factors!,
     )) {
       const sum = (totals[key] ??= {
         positive: 0,
@@ -425,8 +449,8 @@ export function SignalAudit({
     strategyId === "earnings_reaction_tracker" ||
     decisions.some(
       (d) =>
-        d.factor_coverage?.factors.periodic_net_income ||
-        d.factor_coverage?.factors.annual_net_income ||
+        d.factor_coverage?.factors?.periodic_net_income ||
+        d.factor_coverage?.factors?.annual_net_income ||
         d.signals?.some(
           (s) => s.components.filing || s.components.annual_income,
         ),
@@ -448,9 +472,9 @@ export function SignalAudit({
     liquidityVolatility ||
     operatingEfficiency ||
     strategyId === "earnings_reaction_tracker" ||
-    !!decision.factor_coverage?.factors.periodic_net_income;
+    !!decision.factor_coverage?.factors?.periodic_net_income;
   const incomeAudit =
-    !!decision.factor_coverage?.factors.annual_net_income ||
+    !!decision.factor_coverage?.factors?.annual_net_income ||
     decision.signals?.some((s) => s.components.annual_income);
   const sessionStrength = strategyId === "session_strength_liquidity";
   const regime = decision.factor_coverage?.market_regime;
@@ -519,7 +543,7 @@ export function SignalAudit({
                               : "Positive factors are required. Blends use average percentile ranks within the jointly eligible stocks. Ties share a rank."}
         </p>
       </div>
-      {decision.factor_coverage && (
+      {decision.factor_coverage?.factors && (
         <div className="card-body">
           <p>
             <strong>

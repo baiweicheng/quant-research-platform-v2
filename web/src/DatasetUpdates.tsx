@@ -39,6 +39,13 @@ export default function DatasetUpdates({
       navigate("/activity");
     },
   });
+  const datedSectors = useMutation({
+    mutationFn: () => api(`/datasets/${id}/dated-sectors`, {}),
+    onSuccess: async () => {
+      await client.invalidateQueries({ queryKey: ["state"] });
+      navigate("/activity");
+    },
+  });
   const filings = useMutation({
     mutationFn: () => api(`/fundamentals/${id}`, {}),
     onSuccess: async () => {
@@ -75,6 +82,7 @@ export default function DatasetUpdates({
                   setSelected(event.target.value);
                   task.reset();
                   sectors.reset();
+                  datedSectors.reset();
                 }}
               >
                 {available.map((dataset) => (
@@ -137,6 +145,37 @@ export default function DatasetUpdates({
             classifications are unavailable.
           </p>
           {sectors.error && <Notice error>{sectors.error.message}</Notice>}
+          {chosen &&
+            chosen.id === research?.id &&
+            chosen.end > "2023-12-29" && (
+              <>
+                <div className="form-action">
+                  <button
+                    type="button"
+                    className="button secondary"
+                    disabled={
+                      preparing ||
+                      datedSectors.isPending ||
+                      (chosen.metadata?.dated_sector_history?.through ?? "") >=
+                        chosen.end
+                    }
+                    onClick={() => datedSectors.mutate()}
+                  >
+                    {datedSectors.isPending
+                      ? "Queueing dated sectors…"
+                      : "Add dated sectors"}
+                  </button>
+                </div>
+                <p className="field-hint">
+                  {chosen.metadata?.dated_sector_history?.through
+                    ? `Dated sectors through ${chosen.metadata.dated_sector_history.through}.`
+                    : "Sector Peer Catch-up needs dated sectors for tests after 2023."}
+                </p>
+                {datedSectors.error && (
+                  <Notice error>{datedSectors.error.message}</Notice>
+                )}
+              </>
+            )}
           <div className="form-action">
             <button
               className="button secondary"

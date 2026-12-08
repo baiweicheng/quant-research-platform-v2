@@ -64,6 +64,12 @@ export function TaskDialog({
   const [strategySearch, setStrategySearch] = useState("");
   const selectedStrategies = kind === "backtest" ? strategyIds : [strategyId];
   const availableStrategies = state.strategies.filter((s) => s.implemented);
+  const datedStrategies = availableStrategies.filter(
+    (s) => s.requires_dated_sectors && selectedStrategies.includes(s.id),
+  );
+  const datedOnly =
+    datedStrategies.length > 0 &&
+    datedStrategies.length === selectedStrategies.length;
   const visibleStrategies = availableStrategies.filter((s) =>
     `${s.name} ${s.category}`
       .toLowerCase()
@@ -342,7 +348,14 @@ export function TaskDialog({
             Profitable Liquidity Leaders rebalances at month end.
           </p>
         )}
-        {dataset?.kind === "imported" && (
+        {dataset?.kind === "imported" && datedStrategies.length > 0 && (
+          <Notice>
+            Sector Peer Catch-up uses dated sector and issuer evidence. For
+            tests in 2024 or later, add dated sectors in Data and select the new
+            Research snapshot.
+          </Notice>
+        )}
+        {dataset?.kind === "imported" && !datedOnly && (
           <Notice>
             {dataset.metadata?.sector_classification
               ? "The 25% sector cap uses dated classifications for reviewed S&P revisions. Other captured classifications may reflect later information. Concentrated selections can leave more cash than the 2% minimum reserve."
@@ -382,12 +395,14 @@ export function TaskDialog({
             <p className="field-hint">
               {dataset &&
                 `Dataset coverage: ${dataset.start} to ${dataset.end}. `}
-              {selectedStrategies.length > 0 &&
-              selectedStrategies.every((id) =>
-                ["quality", "quality_value"].includes(id),
-              )
-                ? "Signals need 20 earlier price sessions and an available annual filing."
-                : "Signals need 253 earlier price sessions."}{" "}
+              {datedOnly
+                ? "Sector Peer Catch-up uses 63 sessions for liquidity and 21 session returns for the signal."
+                : selectedStrategies.length > 0 &&
+                    selectedStrategies.every((id) =>
+                      ["quality", "quality_value"].includes(id),
+                    )
+                  ? "Signals need 20 earlier price sessions and an available annual filing."
+                  : "Signals need 253 earlier price sessions."}{" "}
               Dates default to leave warm-up history when available. Earlier
               periods can remain in cash.
             </p>

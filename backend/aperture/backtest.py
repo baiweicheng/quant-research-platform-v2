@@ -5,7 +5,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from typing import Callable
 
-from . import __version__, calendar
+from . import __version__, calendar, dated_sectors
 from .balance_sheet_stable_liquidity import (
     STRATEGY_ID as BALANCE_SHEET_STABLE_LIQUIDITY,
 )
@@ -54,11 +54,15 @@ from .payout_stability import PayoutStability
 from .portfolio import target_weights, uses_liquidity_weights
 from .research_data import blocked_inputs, indexed_issues, security_events
 from .sector_evidence import GICS_SCHEDULE
+from .sector_peer_catchup import STRATEGY_ID as SECTOR_PEER_CATCHUP
+from .sector_peer_catchup import SectorPeerCatchup
 from .sectors import HISTORICAL_NOTE, has_sector_history
 from .signals import median_dollar_volume, rank
 
 
 def weekly_model(dataset, recipe):
+    if recipe["id"] == SECTOR_PEER_CATCHUP:
+        return SectorPeerCatchup(dataset)
     if recipe["id"] == EARNINGS_WEIGHTED_DIVERSIFICATION:
         return EarningsWeightedDiversification(dataset)
     if recipe["id"] == BALANCE_SHEET_STABLE_LIQUIDITY:
@@ -144,6 +148,8 @@ def run(
     days = calendar.sessions(start, end)
     if len(days) < 2:
         raise ResearchError("Choose a period containing at least two trading sessions.")
+    if recipe.get("requires_dated_sectors"):
+        dated_sectors.require_inputs(dataset, days[-1])
     all_by_day = {
         symbol: {bar.session: bar for bar in bars}
         for symbol, bars in dataset.bars.items()
@@ -201,6 +207,10 @@ def run(
         and "SPY" in all_by_day
         and all(day in all_by_day["SPY"] for day in days)
     )
+    if identifier == SECTOR_PEER_CATCHUP and not benchmark_ready:
+        raise ResearchError(
+            "Sector Peer Catch-up requires complete SPY prices and actions for the selected period."
+        )
     reference_policy = Policy(
         positions=1,
         max_weight=ONE,
@@ -225,6 +235,8 @@ def run(
     }
     if recipe.get("calendar_year_comparison"):
         notes.add(recipe["risk"])
+    if recipe.get("requires_dated_sectors") and dataset.kind != "synthetic":
+        notes.add(dated_sectors.NOTE)
     if (
         identifier in {"quality_value", "value_momentum"}
         and dataset.metadata.get("fundamentals", {}).get("normalizer")

@@ -136,6 +136,19 @@ def execute(store: Store, job: dict):
             },
         )
         return
+    if job["kind"] == "dated_sector_update":
+        from .dated_sectors import attach
+
+        saved = attach(store, payload["dataset_id"], update)
+        store.finish(
+            job,
+            {
+                "dataset_id": saved["id"],
+                "dataset_name": saved["name"],
+                "completion_message": f"Dated sectors ready through {saved['end']}. Select this Research snapshot for Sector Peer Catch-up.",
+            },
+        )
+        return
     if job["kind"] == "fundamentals":
         from .fundamentals import attach
         from .sectors import attach as attach_sectors

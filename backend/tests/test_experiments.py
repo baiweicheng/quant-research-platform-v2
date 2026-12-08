@@ -87,6 +87,7 @@ def test_archived_strategy_is_unavailable_to_research_and_queued_jobs(
             "value_momentum",
             "liquidity_volatility_rotation",
             "diversified_earnings_size",
+            "sector_peer_catchup",
         }
         registry = client.get("/api/research/protocols").json()
         if identifier in HIDDEN_STRATEGIES:

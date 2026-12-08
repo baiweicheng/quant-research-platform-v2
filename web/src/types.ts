@@ -16,6 +16,7 @@ export type Strategy = {
   };
   requires_annual_income?: boolean;
   requires_periodic_income?: boolean;
+  requires_dated_sectors?: boolean;
   frequency?: "monthly" | "weekly";
   variant_of?: string;
   definition?: string;
@@ -146,7 +147,8 @@ export type Decision = {
   eligible: number;
   factor_coverage?: {
     members: number;
-    assessed: number;
+    assessed?: number;
+    dated_identity_and_sector?: number;
     market_log_return_126?: number;
     market_trend_gap_252?: number;
     retained_weights?: number;
@@ -162,7 +164,7 @@ export type Decision = {
       average_gap: number;
       short_return: number;
     };
-    factors: Record<
+    factors?: Record<
       string,
       { positive: number; nonpositive: number; unavailable: number }
     >;
@@ -186,6 +188,7 @@ export type Dataset = {
   created_at: string;
   metadata?: {
     sector_classification?: SectorAudit;
+    dated_sector_history?: { through: string; revision_count: number };
     provider?: string;
     feed?: string;
     retrieved_at?: string;

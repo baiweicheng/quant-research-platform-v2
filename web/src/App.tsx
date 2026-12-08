@@ -381,9 +381,13 @@ function DataPage({ state }: { state: State }) {
   const latest = [research, paper].filter((dataset) => dataset !== undefined);
   const preparingData = state.jobs.some(
     (job) =>
-      ["download", "fundamentals", "dataset_update", "sector_update"].includes(
-        job.kind,
-      ) &&
+      [
+        "download",
+        "fundamentals",
+        "dataset_update",
+        "sector_update",
+        "dated_sector_update",
+      ].includes(job.kind) &&
       (job.state === "queued" || job.state === "running"),
   );
   const hasDownload = state.datasets.some(
@@ -933,6 +937,7 @@ function ActivityPage({
                     membership: "Refresh S&P 500 membership",
                     fundamentals: "Complete SEC download",
                     sector_update: "Refresh sector classifications",
+                    dated_sector_update: "Add dated sectors",
                     backtest: "Run backtest",
                     review: "Prepare allocation review",
                     validation: "Evaluate frozen research protocol",

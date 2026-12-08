@@ -1,8 +1,31 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
-import { FundamentalDetails, SignalAudit } from "./Fundamentals";
+import {
+  FactorAvailability,
+  FundamentalDetails,
+  SignalAudit,
+} from "./Fundamentals";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+
+it("renders sector and issuer coverage without a fundamental-factor map", () => {
+  render(
+    <FactorAvailability
+      start="2023-01-01"
+      end="2023-12-29"
+      expected={false}
+      decisions={[
+        {
+          session: "2023-06-30",
+          execute_session: "2023-07-03",
+          eligible: 20,
+          factor_coverage: { members: 501, dated_identity_and_sector: 487 },
+        },
+      ]}
+    />,
+  );
+  expect(screen.getByText(/487 of 501 stock\/date checks/)).toBeVisible();
+});
 
 it("labels structured EPS as usable assumptions rather than verified classes", async () => {
   render(
