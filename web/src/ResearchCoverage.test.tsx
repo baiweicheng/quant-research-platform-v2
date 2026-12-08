@@ -2,17 +2,20 @@ import {
   render as baseRender,
   fireEvent,
   screen,
+  within,
 } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { RunDetail } from "./Research";
 import type { Run } from "./types";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-const render = (node: React.ReactNode) =>
-  baseRender(
-    <QueryClientProvider client={new QueryClient()}>
-      {node}
-    </QueryClientProvider>,
-  );
+const render = (node: React.ReactNode) => {
+  const client = new QueryClient();
+  return baseRender(node, {
+    wrapper: ({ children }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    ),
+  });
+};
 vi.mock("./Chart", () => ({ default: () => <div>Chart fixture</div> }));
 const run = {
   id: "result",
@@ -185,6 +188,34 @@ it("makes the low equity exposure of a legacy result prominent without changing 
   expect(
     screen.getByText(/original classifications and returns are preserved/),
   ).toBeVisible();
+});
+
+it("shows the selected period’s SPY-relative drawdown as the fourth key metric", () => {
+  const fullWindow = run.windows.All;
+  const saved = {
+    ...run,
+    windows: {
+      ...run.windows,
+      All: {
+        ...fullWindow,
+        metrics: { ...fullWindow.metrics, relative_drawdown: -0.0275 },
+      },
+      "1Y": fullWindow,
+    },
+  };
+  const { rerender } = render(
+    <RunDetail run={saved} period="All" setPeriod={() => {}} />,
+  );
+  const metric = screen
+    .getByText("Max drawdown relative to SPY")
+    .closest("div")!;
+  expect(metric).toBe(metric.parentElement?.children[3]);
+  expect(metric.previousElementSibling).toHaveTextContent("Largest decline");
+  expect(within(metric).getByText("2.75%")).toBeVisible();
+
+  rerender(<RunDetail run={saved} period="1Y" setPeriod={() => {}} />);
+  expect(within(metric).getByText("—")).toBeVisible();
+  expect(within(metric).getByText("Unavailable for this period")).toBeVisible();
 });
 
 it("loads the selected saved decision without replacing it with another date's audit", async () => {

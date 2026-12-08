@@ -187,13 +187,22 @@ export function MetricStrip({
   metrics,
   account = false,
   spyAsOf,
+  showRelativeDrawdown = false,
 }: {
   metrics?: Metrics;
   account?: boolean;
   spyAsOf?: string;
+  showRelativeDrawdown?: boolean;
 }) {
+  const relativeDrawdown = metrics?.relative_drawdown;
   return (
-    <div className="metrics">
+    <div
+      className={
+        showRelativeDrawdown
+          ? "metrics metrics-with-relative-drawdown"
+          : "metrics"
+      }
+    >
       <div>
         <span>
           {account ? "Account return" : "Strategy return"}
@@ -248,6 +257,22 @@ export function MetricStrip({
         <strong>{percent(metrics?.drawdown)}</strong>
         <small>From a peak in this period</small>
       </div>
+      {showRelativeDrawdown && (
+        <div>
+          <span>
+            Max drawdown relative to SPY
+            <Help text="The largest peak-to-trough decline in the strategy’s value divided by SPY’s value over the displayed period, expressed as a percentage." />
+          </span>
+          <strong>
+            {percent(relativeDrawdown == null ? null : -relativeDrawdown)}
+          </strong>
+          <small>
+            {relativeDrawdown == null
+              ? "Unavailable for this period"
+              : "Peak-to-trough decline"}
+          </small>
+        </div>
+      )}
     </div>
   );
 }

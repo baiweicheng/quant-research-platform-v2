@@ -375,6 +375,9 @@ footer span span {
   padding: 24px 30px;
   gap: 30px;
 }
+.metrics-with-relative-drawdown {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
 .metrics > div {
   border-right: 1px solid #e7ece7;
 }
@@ -1544,6 +1547,12 @@ input[type="file"]::file-selector-button {
     gap: 0;
     justify-content: space-between;
     margin-top: 8px;
+  }
+  .metrics-with-relative-drawdown {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .metrics-with-relative-drawdown > div:nth-child(2) {
+    border-right: 0;
   }
 }
 @media (max-width: 760px) {
