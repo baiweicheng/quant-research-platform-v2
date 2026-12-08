@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+from bisect import bisect_left
 from dataclasses import replace
 from datetime import date
 from uuid import uuid4
@@ -18,6 +19,10 @@ from .domain import (
 )
 from .periodic_income import research_dataset
 from .store import Store, decode, encode, now
+
+STANDARD_DEVELOPMENT_START = date(2017, 1, 3)
+STANDARD_DEVELOPMENT_END = date(2023, 12, 29)
+STANDARD_SCORING_START = date(2019, 1, 2)
 
 
 def protocols(store: Store) -> list[dict]:
@@ -132,12 +137,15 @@ def create(store: Store, data: dict) -> dict:
     capital = decimal(data.get("capital", "100000"))
     if not 100 <= capital <= 1_000_000_000:
         raise ResearchError("Starting capital must be between $100 and $1 billion.")
-    half = len(dev) // 2
+    score_start = len(dev) // 2
+    if dev[0] == STANDARD_DEVELOPMENT_START and dev[-1] == STANDARD_DEVELOPMENT_END:
+        score_start = bisect_left(dev, STANDARD_SCORING_START)
+    scored_sessions = len(dev) - score_start
     # Fixed recipe, three disjoint forward evaluation windows. No optimizer.
     folds = []
     for i in range(3):
-        a = half + (len(dev) - half) * i // 3
-        b = half + (len(dev) - half) * (i + 1) // 3
+        a = score_start + scored_sessions * i // 3
+        b = score_start + scored_sessions * (i + 1) // 3
         folds.append(
             {
                 "train_start": str(dev[0]),

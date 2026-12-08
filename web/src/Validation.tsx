@@ -16,6 +16,7 @@ type Protocol = {
   strategy: { id: string; name: string; version: string };
   start: string;
   development_end: string;
+  folds?: { start: string; end: string }[];
   holdout_start: string;
   end: string;
   holdout_state: string;
@@ -84,6 +85,8 @@ export default function Validation({ state }: { state: State }) {
   const protocol =
     registry.data?.protocols.find((p) => p.id === selected) ??
     registry.data?.protocols[0];
+  const forwardStart = protocol?.folds?.[0]?.start;
+  const forwardEnd = protocol?.folds?.at(-1)?.end;
   const archived =
     protocol && !state.strategies.some((s) => s.id === protocol.strategy.id);
   const trials =
@@ -337,6 +340,12 @@ export default function Validation({ state }: { state: State }) {
             <p>
               Development: {protocol.start} – {protocol.development_end}
               <br />
+              {forwardStart && forwardEnd && (
+                <>
+                  Forward scoring: {forwardStart} – {forwardEnd}
+                  <br />
+                </>
+              )}
               Final test: {protocol.holdout_start} – {protocol.end}
             </p>
             <Notice>

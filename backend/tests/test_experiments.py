@@ -261,9 +261,55 @@ def test_protocol_dates_frozen_disjoint_folds_and_fingerprint(experiment):
     assert p["policy"]["positions"] == "20"
     assert p["holdout_state"] == "locked" and p["prior_exposures"] == []
     assert len(p["fingerprint"]) == 64
+    development = calendar.sessions(date(2023, 2, 1), date(2024, 7, 31))
+    assert p["folds"][0]["start"] == str(development[len(development) // 2])
     assert p["folds"][0]["train_end"] < p["folds"][0]["start"]
     assert all(a["end"] < b["start"] for a, b in zip(p["folds"], p["folds"][1:]))
     assert p["folds"][-1]["end"] < p["holdout_start"]
+    assert protocol(Store(store.path), p["id"]) == p
+
+
+def test_standard_protocol_scores_five_years_before_the_final_test(experiment):
+    store, ds, data = experiment
+    first_bar = ds.bars["ABC"][0]
+    warmup = calendar.sessions(date(2016, 1, 4), date(2021, 12, 31))
+    bars = (
+        tuple(
+            replace(first_bar, session=day, available_at=calendar.available_time(day))
+            for day in warmup
+        )
+        + ds.bars["ABC"]
+    )
+    dataset = replace(ds, id="standard", digest="standard-fixture", bars={"ABC": bars})
+    store.save_dataset(dataset, b"standard fixture", [])
+
+    with TestClient(create_app(store.path, None), headers=HEADER) as client:
+        response = client.post(
+            "/api/research/protocols",
+            json={
+                **data,
+                "dataset_id": dataset.id,
+                "start": "2017-01-01",
+                "holdout_start": "2024-01-01",
+            },
+        )
+    assert response.status_code == 201, response.text
+    p = response.json()
+    assert p["folds"] == [
+        {
+            "train_start": "2017-01-03",
+            "train_end": train_end,
+            "start": start,
+            "end": end,
+        }
+        for train_end, start, end in [
+            ("2018-12-31", "2019-01-02", "2020-08-28"),
+            ("2020-08-28", "2020-08-31", "2022-04-28"),
+            ("2022-04-28", "2022-04-29", "2023-12-29"),
+        ]
+    ]
+    assert p["holdout_start"] == "2024-01-02"
+    assert p["holdout_state"] == "locked"
     assert protocol(Store(store.path), p["id"]) == p
 
 
