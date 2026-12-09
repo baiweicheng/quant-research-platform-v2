@@ -1,7 +1,7 @@
 """Sector Peer Catch-up contracts using fictional prices and dated evidence."""
 
 from dataclasses import replace
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 import httpx
@@ -208,6 +208,74 @@ def test_revision_source_rejects_a_later_timestamp_and_parses_valid_columns(
         timestamp = cutoff + timedelta(minutes=1)
         with pytest.raises(ResearchError, match="could not be retrieved"):
             dated_sectors.revision(client, cutoff)
+
+
+@pytest.mark.parametrize(
+    ("retry_after", "expected_wait"),
+    [("32", 32), (None, 5), ("Sat, 30 Nov 2024 00:00:32 GMT", 32)],
+)
+def test_revision_retries_the_same_cutoff_after_wikimedia_throttles(
+    monkeypatch, retry_after, expected_wait
+):
+    class FixedClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2024, 11, 30, tzinfo=UTC).astimezone(tz)
+
+    cutoff = calendar.available_time(date(2024, 11, 29))
+    stamp = (cutoff - timedelta(days=2)).isoformat()
+    waits = []
+    sleeps = []
+    requests = []
+    monkeypatch.setattr(dated_sectors.time, "sleep", sleeps.append)
+    monkeypatch.setattr(dated_sectors, "datetime", FixedClock)
+
+    def mocked(request):
+        requests.append(request.url)
+        if len(requests) == 1:
+            headers = {"Retry-After": retry_after} if retry_after else {}
+            return httpx.Response(429, headers=headers)
+        return httpx.Response(
+            200,
+            json={
+                "query": {
+                    "pages": [
+                        {
+                            "revisions": [
+                                {
+                                    "revid": 1259811770,
+                                    "timestamp": stamp,
+                                    "slots": {"main": {"content": fake_wikitext()}},
+                                }
+                            ]
+                        }
+                    ]
+                }
+            },
+        )
+
+    with httpx.Client(transport=httpx.MockTransport(mocked)) as client:
+        record = dated_sectors.revision(client, cutoff, waits.append)
+    assert record["timestamp"] == stamp
+    assert len(requests) == 2 and requests[0] == requests[1]
+    assert sleeps == waits == [expected_wait]
+
+
+def test_revision_reports_a_cooldown_longer_than_the_wait_budget(monkeypatch):
+    requests = []
+    sleeps = []
+    monkeypatch.setattr(dated_sectors.time, "sleep", sleeps.append)
+
+    def mocked(request):
+        requests.append(request.url)
+        return httpx.Response(503, headers={"Retry-After": "120"})
+
+    with (
+        httpx.Client(transport=httpx.MockTransport(mocked)) as client,
+        pytest.raises(ResearchError, match=r"HTTP 503.*resume"),
+    ):
+        dated_sectors.revision(client, calendar.available_time(date(2024, 11, 29)))
+    assert len(requests) == 1 and not sleeps
 
 
 def test_later_dated_sources_are_user_attached_and_pinned(tmp_path, monkeypatch):

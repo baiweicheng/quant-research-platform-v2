@@ -5,9 +5,11 @@ import gzip
 import hashlib
 import json
 import re
+import time
 from bisect import bisect_right
 from collections import defaultdict
 from datetime import UTC, date, datetime
+from email.utils import parsedate_to_datetime
 from functools import lru_cache
 from importlib.resources import files
 
@@ -25,6 +27,8 @@ VERSION = "monthly-wikipedia-revisions-v1"
 WIKI = "https://en.wikipedia.org/w/api.php"
 TITLE = "List of S&P 500 companies"
 SOURCE = "https://en.wikipedia.org/wiki/List_of_S%26P_500_companies"
+RETRY_DELAYS = (5, 10, 20)
+MAX_RETRY_WAIT = 60
 NEEDS_HISTORY = (
     "Sector Peer Catch-up needs dated sector history through the last session. "
     "In Data, open More refresh options and add dated sectors to this Research snapshot."
@@ -185,28 +189,61 @@ def checkpoints(end):
                 yield calendar.available_time(end)
 
 
-def revision(client, cutoff):
+def _retry_delay(response, fallback):
+    retry_after = response.headers.get("Retry-After", "")
     try:
-        response = client.get(
-            WIKI,
-            params={
-                "action": "query",
-                "prop": "revisions",
-                "format": "json",
-                "formatversion": 2,
-                "titles": TITLE,
-                "rvstart": cutoff.isoformat(),
-                "rvlimit": 1,
-                "rvprop": "ids|timestamp|content",
-                "rvslots": "main",
-            },
-        )
+        if retry_after.isdecimal():
+            return max(fallback, int(retry_after))
+        if retry_after:
+            retry_at = parsedate_to_datetime(retry_after)
+            if retry_at.tzinfo is not None:
+                return max(fallback, (retry_at - datetime.now(UTC)).total_seconds())
+    except (ValueError, OverflowError):
+        pass
+    return fallback
+
+
+def revision(client, cutoff, on_wait=None):
+    params = {
+        "action": "query",
+        "prop": "revisions",
+        "format": "json",
+        "formatversion": 2,
+        "titles": TITLE,
+        "rvstart": cutoff.isoformat(),
+        "rvlimit": 1,
+        "rvprop": "ids|timestamp|content",
+        "rvslots": "main",
+    }
+    try:
+        response = client.get(WIKI, params=params)
+        for fallback in RETRY_DELAYS:
+            if response.status_code not in (429, 503):
+                break
+            delay = _retry_delay(response, fallback)
+            if delay > MAX_RETRY_WAIT:
+                break
+            if on_wait is not None:
+                on_wait(delay)
+            time.sleep(delay)
+            response = client.get(WIKI, params=params)
         response.raise_for_status()
         data = response.json()["query"]["pages"][0]["revisions"][0]
         when = datetime.fromisoformat(data["timestamp"])
-        if when > cutoff:
-            raise ValueError("Revision is later than the request")
+        if when.tzinfo is None or when > cutoff:
+            raise ValueError("Revision is outside the request cutoff")
         article = data["slots"]["main"]["content"]
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code in (429, 503):
+            raise ResearchError(
+                f"Wikimedia is temporarily unavailable for {cutoff.date()} "
+                f"(HTTP {exc.response.status_code}). Retry in Data later to resume "
+                "from the saved revisions."
+            ) from exc
+        raise ResearchError(
+            f"Wikimedia returned HTTP {exc.response.status_code} for dated sectors "
+            f"on {cutoff.date()}. Retry in Data."
+        ) from exc
     except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as exc:
         raise ResearchError(
             f"Dated sectors could not be retrieved for {cutoff.date()}. Retry in Data."
@@ -252,16 +289,22 @@ def _attach(store, identifier, progress, client):
     months = list(checkpoints(end))
     seed_last = datetime.fromisoformat(development_archive()[-1]["timestamp"])
     for index, cutoff in enumerate(months):
-        progress(
-            10 + (80 * index // len(months)),
-            f"Checking dated sectors through {cutoff.date()}",
-        )
+        day = cutoff.date()
+        percent = 10 + (80 * index // len(months))
+        progress(percent, f"Checking dated sectors through {day}")
         key = f"{VERSION}:{cutoff.isoformat()}"
         cached = store.cached(PROVIDER, key, 365 * 86400)
         if cached:
             record, _ = cached
         else:
-            record = revision(client, cutoff)
+            record = revision(
+                client,
+                cutoff,
+                lambda delay, percent=percent, day=day: progress(
+                    percent,
+                    f"Wikimedia asked us to wait. Retrying {day} in {delay:.0f} seconds.",
+                ),
+            )
             store.observe(PROVIDER, key, json.dumps(record, sort_keys=True).encode())
         when = datetime.fromisoformat(record["timestamp"])
         if seed_last < when <= cutoff:
