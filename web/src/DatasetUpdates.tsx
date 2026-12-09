@@ -46,6 +46,13 @@ export default function DatasetUpdates({
       navigate("/activity");
     },
   });
+  const insider = useMutation({
+    mutationFn: () => api(`/datasets/${id}/insider-research`, {}),
+    onSuccess: async () => {
+      await client.invalidateQueries({ queryKey: ["state"] });
+      navigate("/activity");
+    },
+  });
   const filings = useMutation({
     mutationFn: () => api(`/fundamentals/${id}`, {}),
     onSuccess: async () => {
@@ -83,6 +90,7 @@ export default function DatasetUpdates({
                   task.reset();
                   sectors.reset();
                   datedSectors.reset();
+                  insider.reset();
                 }}
               >
                 {available.map((dataset) => (
@@ -156,6 +164,7 @@ export default function DatasetUpdates({
                     disabled={
                       preparing ||
                       datedSectors.isPending ||
+                      insider.isPending ||
                       (chosen.metadata?.dated_sector_history?.through ?? "") >=
                         chosen.end
                     }
@@ -173,6 +182,32 @@ export default function DatasetUpdates({
                 </p>
                 {datedSectors.error && (
                   <Notice error>{datedSectors.error.message}</Notice>
+                )}
+                <div className="form-action">
+                  <button
+                    type="button"
+                    className="button secondary"
+                    disabled={
+                      preparing ||
+                      insider.isPending ||
+                      datedSectors.isPending ||
+                      (chosen.metadata?.insider_research?.through ?? "") >=
+                        chosen.end
+                    }
+                    onClick={() => insider.mutate()}
+                  >
+                    {insider.isPending
+                      ? "Queueing insider inputs…"
+                      : "Add insider research inputs"}
+                  </button>
+                </div>
+                <p className="field-hint">
+                  {chosen.metadata?.insider_research?.through
+                    ? `Insider research inputs through ${chosen.metadata.insider_research.through}.`
+                    : "Prepare Form 4 disclosures, annual shares and dated sectors for Recent Insider Investment. This creates a new Research snapshot."}
+                </p>
+                {insider.error && (
+                  <Notice error>{insider.error.message}</Notice>
                 )}
               </>
             )}

@@ -5,7 +5,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from typing import Callable
 
-from . import __version__, calendar, dated_sectors
+from . import __version__, calendar, dated_sectors, insider_data
 from .balance_sheet_stable_liquidity import (
     STRATEGY_ID as BALANCE_SHEET_STABLE_LIQUIDITY,
 )
@@ -52,6 +52,12 @@ from .payout_stability import PRICE_STRATEGY_ID as PAYOUT_STABILITY_PRICE
 from .payout_stability import STRATEGY_ID as PAYOUT_STABILITY
 from .payout_stability import PayoutStability
 from .portfolio import target_weights, uses_liquidity_weights
+from .recent_insider_investment import (
+    STRATEGY_ID as RECENT_INSIDER_INVESTMENT,
+)
+from .recent_insider_investment import (
+    RecentInsiderInvestment,
+)
 from .research_data import blocked_inputs, indexed_issues, security_events
 from .sector_evidence import GICS_SCHEDULE
 from .sector_peer_catchup import STRATEGY_ID as SECTOR_PEER_CATCHUP
@@ -61,6 +67,8 @@ from .signals import median_dollar_volume, rank
 
 
 def weekly_model(dataset, recipe):
+    if recipe["id"] == RECENT_INSIDER_INVESTMENT:
+        return RecentInsiderInvestment(dataset)
     if recipe["id"] == SECTOR_PEER_CATCHUP:
         return SectorPeerCatchup(dataset)
     if recipe["id"] == EARNINGS_WEIGHTED_DIVERSIFICATION:
@@ -148,7 +156,9 @@ def run(
     days = calendar.sessions(start, end)
     if len(days) < 2:
         raise ResearchError("Choose a period containing at least two trading sessions.")
-    if recipe.get("requires_dated_sectors"):
+    if recipe.get("requires_insider_research"):
+        insider_data.require_inputs(dataset, days[-1])
+    elif recipe.get("requires_dated_sectors"):
         dated_sectors.require_inputs(dataset, days[-1])
     all_by_day = {
         symbol: {bar.session: bar for bar in bars}
@@ -207,9 +217,12 @@ def run(
         and "SPY" in all_by_day
         and all(day in all_by_day["SPY"] for day in days)
     )
-    if identifier == SECTOR_PEER_CATCHUP and not benchmark_ready:
+    if (
+        identifier in (SECTOR_PEER_CATCHUP, RECENT_INSIDER_INVESTMENT)
+        and not benchmark_ready
+    ):
         raise ResearchError(
-            "Sector Peer Catch-up requires complete SPY prices and actions for the selected period."
+            f"{recipe['name']} requires complete SPY prices and actions for the selected period."
         )
     reference_policy = Policy(
         positions=1,
@@ -245,6 +258,8 @@ def run(
         notes.add(
             "Legacy snapshot: EPS eligibility uses the former current-ticker screen. In Data, refresh SEC financial data and select the new snapshot to use the current EPS policy. Saved historical inputs are not rewritten."
         )
+    if recipe.get("requires_insider_research"):
+        notes.add(insider_data.NOTE)
     notes.add(coverage_audit["price_window_policy"])
     if identifier in {"quality_value", "value_momentum"}:
         from .eps_policy import VERSION as current_eps_policy
@@ -423,9 +438,10 @@ def run(
                         symbol: quantity * closes[symbol] / value
                         for symbol, quantity in portfolio.positions.items()
                     }
-                ranked, excluded, targets, allocation_notes, factor_audit = (
-                    tracker.decision(day, policy, previous_targets, **options)
-                )
+                allocation = tracker.decision(day, policy, previous_targets, **options)
+                if allocation is None:
+                    continue
+                ranked, excluded, targets, allocation_notes, factor_audit = allocation
                 previous_targets = targets
             else:
                 factor_audit = {}

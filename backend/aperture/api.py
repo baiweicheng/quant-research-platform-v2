@@ -11,8 +11,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import __version__, annual_income
-
+from . import __version__, annual_income, membership
+from .config import settings
 from .domain import (
     ARCHIVED_STRATEGIES,
     DEFAULT_CASH_RESERVE,
@@ -28,10 +28,8 @@ from .domain import (
     strategy,
 )
 from .ingest import MAX_BYTES, TEMPLATE, parse_csv
+from .presentation import dataset_view, decision_view, result_view
 from .store import Store
-from .config import settings
-from . import membership
-from .presentation import dataset_view, result_view, decision_view
 
 
 class ImportRequest(BaseModel):
@@ -297,9 +295,24 @@ def create_app(
             raise ResearchError("Choose an available S&P 500 Research snapshot.")
         return store.enqueue("dated_sector_update", {"dataset_id": identifier})
 
+    @app.post("/api/datasets/{identifier}/insider-research", status_code=202)
+    def add_insider_research(identifier: str):
+        from .dated_sectors import historical_market
+
+        body = next((d for d in store.datasets() if d["id"] == identifier), None)
+        if (
+            body is None
+            or body["kind"] != "imported"
+            or not historical_market(body.get("metadata", {}))
+        ):
+            raise ResearchError(
+                "Choose an available historical S&P 500 Research snapshot."
+            )
+        return store.enqueue("insider_research_update", {"dataset_id": identifier})
+
     @app.get("/api/research/protocols")
     def research_protocols():
-        from .experiments import protocols, history
+        from .experiments import history, protocols
 
         saved = protocols(store)
         hidden = {p["id"] for p in saved if p["strategy_id"] in HIDDEN_STRATEGIES}
@@ -723,15 +736,19 @@ def create_app(
                     "Starting capital must be between $100 and $1 billion."
                 )
         if recipe.get("requires_dated_sectors"):
-            from . import calendar
-            from .dated_sectors import require_coverage
+            from . import calendar, dated_sectors, insider_data
 
             end = date.fromisoformat(summary["end"])
             if kind == "backtest":
                 sessions = calendar.sessions(payload.start, payload.end)
                 if sessions:
                     end = sessions[-1]
-            require_coverage(summary["kind"], summary.get("metadata", {}), end)
+            source = (
+                insider_data
+                if recipe.get("requires_insider_research")
+                else dated_sectors
+            )
+            source.require_coverage(summary["kind"], summary.get("metadata", {}), end)
         return payload.model_dump(mode="json")
 
     @app.post("/api/tasks/backtests", status_code=202)

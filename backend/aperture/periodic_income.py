@@ -382,6 +382,12 @@ def research_dataset(store, dataset_id, recipe):
         dataset = replace(
             dataset, dated_sector_history=load_extension(store, dataset.metadata)
         )
+    if recipe.get("requires_insider_research"):
+        from .insider_data import load_extension
+
+        dataset = replace(
+            dataset, insider_research=load_extension(store, dataset.metadata)
+        )
     if recipe.get("requires_periodic_income"):
         return replace(dataset, periodic_income=load_reports(store, dataset))
     return dataset

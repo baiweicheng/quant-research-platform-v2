@@ -17,6 +17,7 @@ export type Strategy = {
   requires_annual_income?: boolean;
   requires_periodic_income?: boolean;
   requires_dated_sectors?: boolean;
+  requires_insider_research?: boolean;
   frequency?: "monthly" | "weekly";
   variant_of?: string;
   definition?: string;
@@ -189,6 +190,11 @@ export type Dataset = {
   metadata?: {
     sector_classification?: SectorAudit;
     dated_sector_history?: { through: string; revision_count: number };
+    insider_research?: {
+      through: string;
+      form4_count: number;
+      share_count: number;
+    };
     provider?: string;
     feed?: string;
     retrieved_at?: string;

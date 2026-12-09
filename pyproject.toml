@@ -12,6 +12,7 @@ dependencies = [
   "python-dotenv>=1.2.4",
   "lxml>=6.0,<7",
   "numpy>=2,<3",
+  "duckdb>=1.4.4,<2",
 ]
 
 [dependency-groups]

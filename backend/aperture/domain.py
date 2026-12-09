@@ -125,6 +125,7 @@ class Dataset:
         default_factory=dict, repr=False
     )
     dated_sector_history: tuple[dict, ...] | None = field(default=None, repr=False)
+    insider_research: dict | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)
@@ -558,6 +559,27 @@ STRATEGIES = [
         "implemented": True,
         "research_only": True,
         "requires_dated_sectors": True,
+        "frequency": "weekly",
+        "calendar_year_comparison": True,
+        "validation_inputs": {
+            "cost_profile": "higher",
+            "coverage_mode": "strict",
+            "dividend_model": "ex_date",
+        },
+    },
+    {
+        "id": "recent_insider_investment",
+        "version": "1.0.0",
+        "name": "Recent Insider Investment",
+        "category": "Fundamental",
+        "description": "Favor stocks with recent direct purchases reported by officers or directors. Hold a diversified sample of up to 20 S&P 500 stocks.",
+        "definition": "Add each reporting owner's direct purchases from the last 45 calendar days. Count owners with at least $25,000 and divide qualifying purchases by estimated issuer market value. Within each sector's 15 largest eligible companies, combine the purchase rank (60%) and size rank (40%), retaining the largest benchmark anchors. Review weekly and rebalance on the first review of each month or after an eligibility change.",
+        "inputs": "Dated S&P 500 membership and sectors, SEC annual share counts and Form 4 disclosures, and 252 prior price sessions. For 2024 onward, select Add insider research inputs in Data.",
+        "risk": "Released for Research by one-time exception. The frozen 2019–2023 Higher-cost run led SPY by 3.77 annualized points with 7.80% relative drawdown. Excluding Apple and Nvidia reduced the lead to −1.10 points.",
+        "implemented": True,
+        "research_only": True,
+        "requires_dated_sectors": True,
+        "requires_insider_research": True,
         "frequency": "weekly",
         "calendar_year_comparison": True,
         "validation_inputs": {

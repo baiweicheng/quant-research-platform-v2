@@ -70,6 +70,7 @@ export function TaskDialog({
   const datedOnly =
     datedStrategies.length > 0 &&
     datedStrategies.length === selectedStrategies.length;
+  const needsInsider = datedStrategies.some((s) => s.requires_insider_research);
   const visibleStrategies = availableStrategies.filter((s) =>
     `${s.name} ${s.category}`
       .toLowerCase()
@@ -348,11 +349,19 @@ export function TaskDialog({
             Profitable Liquidity Leaders rebalances at month end.
           </p>
         )}
-        {dataset?.kind === "imported" && datedStrategies.length > 0 && (
+        {dataset?.kind === "imported" &&
+          datedStrategies.some((s) => !s.requires_insider_research) && (
+            <Notice>
+              Sector Peer Catch-up uses dated sector and issuer evidence. For
+              tests in 2024 or later, add dated sectors in Data and select the
+              new Research snapshot.
+            </Notice>
+          )}
+        {dataset?.kind === "imported" && needsInsider && (
           <Notice>
-            Sector Peer Catch-up uses dated sector and issuer evidence. For
-            tests in 2024 or later, add dated sectors in Data and select the new
-            Research snapshot.
+            {dataset.metadata?.insider_research?.through
+              ? `Insider research inputs cover through ${dataset.metadata.insider_research.through}. Use an end date within that coverage.`
+              : "For Recent Insider Investment from January 2024 onward, use Add insider research inputs in Data, then select the resulting Research snapshot."}
           </Notice>
         )}
         {dataset?.kind === "imported" && !datedOnly && (
@@ -395,14 +404,16 @@ export function TaskDialog({
             <p className="field-hint">
               {dataset &&
                 `Dataset coverage: ${dataset.start} to ${dataset.end}. `}
-              {datedOnly
-                ? "Sector Peer Catch-up uses 63 sessions for liquidity and 21 session returns for the signal."
-                : selectedStrategies.length > 0 &&
-                    selectedStrategies.every((id) =>
-                      ["quality", "quality_value"].includes(id),
-                    )
-                  ? "Signals need 20 earlier price sessions and an available annual filing."
-                  : "Signals need 253 earlier price sessions."}{" "}
+              {needsInsider
+                ? "Recent Insider Investment needs 252 prior trading sessions."
+                : datedOnly
+                  ? "Sector Peer Catch-up uses 63 sessions for liquidity and 21 session returns for the signal."
+                  : selectedStrategies.length > 0 &&
+                      selectedStrategies.every((id) =>
+                        ["quality", "quality_value"].includes(id),
+                      )
+                    ? "Signals need 20 earlier price sessions and an available annual filing."
+                    : "Signals need 253 earlier price sessions."}{" "}
               Dates default to leave warm-up history when available. Earlier
               periods can remain in cash.
             </p>

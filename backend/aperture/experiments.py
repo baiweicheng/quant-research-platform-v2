@@ -128,7 +128,11 @@ def create(store: Store, data: dict) -> dict:
         raise ResearchError(
             "Use dataset coverage with at least 252 development sessions and 63 final-test sessions. Keep earlier warm-up data in the snapshot."
         )
-    if recipe.get("requires_dated_sectors"):
+    if recipe.get("requires_insider_research"):
+        from .insider_data import require_inputs
+
+        require_inputs(ds, days[-1])
+    elif recipe.get("requires_dated_sectors"):
         from .dated_sectors import require_inputs
 
         require_inputs(ds, days[-1])

@@ -387,6 +387,7 @@ function DataPage({ state }: { state: State }) {
         "dataset_update",
         "sector_update",
         "dated_sector_update",
+        "insider_research_update",
       ].includes(job.kind) &&
       (job.state === "queued" || job.state === "running"),
   );
@@ -938,6 +939,7 @@ function ActivityPage({
                     fundamentals: "Complete SEC download",
                     sector_update: "Refresh sector classifications",
                     dated_sector_update: "Add dated sectors",
+                    insider_research_update: "Add insider research inputs",
                     backtest: "Run backtest",
                     review: "Prepare allocation review",
                     validation: "Evaluate frozen research protocol",
