@@ -1,23 +1,28 @@
 """Pinned annual share counts and direct Form 4 purchase disclosures for Research."""
 
 import csv
-import gzip
 import hashlib
 import io
 import json
 import re
 from collections import defaultdict
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from functools import lru_cache
-from importlib.resources import files
-from math import isfinite
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import httpx
 
-from . import calendar, dated_sectors
+from . import dated_sectors
 from .domain import ResearchError
+from .filed_shares import (
+    available_after,  # noqa: F401 - used by the insider selection model
+    digest,
+    filed_extension,
+    observation_bytes,
+    seed_file,
+    seed_shares,
+)
 from .store import decode
 
 PROVIDER = "insider_research"
@@ -26,7 +31,6 @@ SEED_END = dated_sectors.SEED_END
 EXTENSION_START = date(2024, 1, 1)
 MIRROR = "https://huggingface.co/datasets/austin-starks/sec-ownership-disclosures"
 TABLES = ("insider_filings", "insider_transactions")
-SHARES_SEED = "0880ca4a9a547c310c0127342e033240ec263f6f15a3ef1700bd06b6d1ed2e18"
 PURCHASE_SEED = "1cd150a0d9188a6d494aad3558d7143080ec1031a543d611109c4fdfebdeeb3a"
 NEEDS_INPUTS = "In Data, choose your S&P 500 Research snapshot and select Add insider research inputs."
 NOTE = (
@@ -34,38 +38,17 @@ NOTE = (
     "from original SEC annual filings. Missing disclosures stay neutral and older trading-plan flags "
     "can be incomplete. Estimated shares are not official index weights."
 )
-CU = re.compile(r"/companyfacts/CIK(\d{10})\.json\?\{\}$")
-ACCESSION = re.compile(r"\d{10}-\d{2}-\d{6}")
-SHARE_TAGS = (
-    "CommonStockSharesOutstanding",
-    "WeightedAverageNumberOfDilutedSharesOutstanding",
-    "WeightedAverageNumberOfSharesOutstandingBasic",
-)
-
-
-def digest(raw):
-    return hashlib.sha256(raw).hexdigest()
-
-
-def seed_file(name, expected):
-    raw = files("aperture").joinpath(name).read_bytes()
-    if digest(raw) != expected:
-        raise ResearchError(
-            "The bundled insider research data failed its integrity check."
-        )
-    return gzip.decompress(raw)
 
 
 @lru_cache(maxsize=1)
 def seed():
-    shares = json.loads(seed_file("insider_shares_through_2023.json.gz", SHARES_SEED))
     purchases = defaultdict(list)
     raw = seed_file("insider_purchases_through_2023.csv.gz", PURCHASE_SEED)
     for row in csv.DictReader(io.StringIO(raw.decode())):
         purchases[row["issuer"].lstrip("0")].append(
             [row["filed"], row["reporting_owner"], float(row["dollars"])]
         )
-    return shares, dict(purchases)
+    return seed_shares(), dict(purchases)
 
 
 def require_coverage(kind, metadata, end):
@@ -92,110 +75,6 @@ def require_inputs(dataset, end):
         dataset.insider_research is None or dataset.dated_sector_history is None
     ):
         raise ResearchError(NEEDS_INPUTS)
-
-
-def available_after(filed):
-    return calendar.sessions(filed + timedelta(days=1), filed + timedelta(days=10))[0]
-
-
-def annual_shares(source, end, *, after=SEED_END):
-    """Retain same-accession year-end assets and original outstanding/annual shares."""
-    grouped = defaultdict(lambda: defaultdict(set))
-    facts = source.get("facts", {}).get("us-gaap", {})
-    for tag in ("Assets", *SHARE_TAGS):
-        unit = "USD" if tag == "Assets" else "shares"
-        for row in facts.get(tag, {}).get("units", {}).get(unit, ()):
-            filed, period, accession = (
-                row.get(k, "") for k in ("filed", "end", "accn")
-            )
-            if not (
-                str(after) < filed <= str(end)
-                and "1900-01-01" <= period <= filed
-                and row.get("form") in ("10-K", "10-K/A")
-                and ACCESSION.fullmatch(accession)
-            ):
-                continue
-            start = row.get("start")
-            instant = tag in ("Assets", SHARE_TAGS[0])
-            if bool(start) == instant:
-                continue
-            if (
-                start
-                and not 330
-                <= (date.fromisoformat(period) - date.fromisoformat(start)).days
-                <= 400
-            ):
-                continue
-            amount = row.get("val")
-            if isinstance(amount, (int, float)) and isfinite(amount):
-                grouped[filed, period, accession][tag].add((start, float(amount)))
-    output = []
-    for (filed, period, accession), values in sorted(grouped.items()):
-        assets = values["Assets"]
-        if len(assets) != 1:
-            continue
-        ((_, amount),) = assets
-        if amount <= 0:
-            continue
-        for tag in SHARE_TAGS:
-            candidates = values[tag]
-            if len(candidates) != 1:
-                continue
-            ((_, count),) = candidates
-            if count > 0:
-                output.append([filed, period, accession, count, amount])
-            break
-    return output
-
-
-def filed_extension(store, pinned, issuers, end):
-    if not pinned:
-        raise ResearchError(
-            "Refresh SEC financial data for this Research snapshot before adding insider inputs."
-        )
-    shares = {}
-    source_digests = {}
-    with store.connect() as db:
-        rows = db.execute(
-            "SELECT id, resource, digest FROM observations WHERE provider='sec' "
-            "AND resource LIKE '%/companyfacts/CIK%.json?{}'"
-        )
-        for item in rows:
-            match = CU.search(item["resource"])
-            if not match or item["id"] not in pinned:
-                continue
-            issuer = match[1].lstrip("0")
-            if issuer not in issuers:
-                continue
-            if issuer in source_digests and source_digests[issuer] != item["digest"]:
-                raise ResearchError(
-                    "This snapshot has conflicting SEC observations for an issuer. Refresh SEC financial data."
-                )
-            content = observation_bytes(store, db, item)
-            facts = json.loads(content)
-            if str(facts.get("cik")).lstrip("0") != issuer:
-                raise ResearchError(
-                    "An original SEC companyfacts capture has an inconsistent issuer."
-                )
-            shares[issuer] = annual_shares(facts, end)
-            source_digests[issuer] = item["digest"]
-    return shares, source_digests
-
-
-def observation_bytes(store, db, item):
-    packed = db.execute(
-        "SELECT body FROM observations WHERE id=?", (item["id"],)
-    ).fetchone()[0]
-    raw = (
-        store._read_blob(db, item["digest"])
-        if packed.startswith(b"@blob:")
-        else gzip.decompress(packed)
-    )
-    if digest(raw) != item["digest"]:
-        raise ResearchError(
-            "A pinned insider research observation failed its integrity check."
-        )
-    return raw
 
 
 def download_table(client, table, manifest, year, directory):

@@ -233,7 +233,7 @@ it("adds dated sectors to the selected Research snapshot when a visible strategy
   ]);
   await userEvent.click(screen.getByText("More refresh options"));
   expect(
-    screen.getByText(/needs dated sectors for tests after 2023/),
+    screen.getByText(/need historical sector and issuer labels after 2023/),
   ).toBeVisible();
   await userEvent.click(
     screen.getByRole("button", { name: "Add dated sectors" }),

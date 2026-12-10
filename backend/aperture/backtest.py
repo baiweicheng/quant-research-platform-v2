@@ -5,7 +5,13 @@ from datetime import date, timedelta
 from decimal import Decimal
 from typing import Callable
 
-from . import __version__, calendar, dated_sectors, insider_data
+from . import (
+    __version__,
+    calendar,
+    dated_sectors,
+    insider_data,
+    sector_balanced_index_sampling,
+)
 from .balance_sheet_stable_liquidity import (
     STRATEGY_ID as BALANCE_SHEET_STABLE_LIQUIDITY,
 )
@@ -59,6 +65,9 @@ from .recent_insider_investment import (
     RecentInsiderInvestment,
 )
 from .research_data import blocked_inputs, indexed_issues, security_events
+from .sector_balanced_index_sampling import (
+    STRATEGY_ID as SECTOR_BALANCED_INDEX_SAMPLING,
+)
 from .sector_evidence import GICS_SCHEDULE
 from .sector_peer_catchup import STRATEGY_ID as SECTOR_PEER_CATCHUP
 from .sector_peer_catchup import SectorPeerCatchup
@@ -67,6 +76,8 @@ from .signals import median_dollar_volume, rank
 
 
 def weekly_model(dataset, recipe):
+    if recipe["id"] == SECTOR_BALANCED_INDEX_SAMPLING:
+        return sector_balanced_index_sampling.SectorBalancedIndexSampling(dataset)
     if recipe["id"] == RECENT_INSIDER_INVESTMENT:
         return RecentInsiderInvestment(dataset)
     if recipe["id"] == SECTOR_PEER_CATCHUP:
@@ -158,6 +169,8 @@ def run(
         raise ResearchError("Choose a period containing at least two trading sessions.")
     if recipe.get("requires_insider_research"):
         insider_data.require_inputs(dataset, days[-1])
+    elif recipe.get("requires_filed_shares"):
+        sector_balanced_index_sampling.require_inputs(dataset, days[-1])
     elif recipe.get("requires_dated_sectors"):
         dated_sectors.require_inputs(dataset, days[-1])
     all_by_day = {
@@ -217,9 +230,10 @@ def run(
         and "SPY" in all_by_day
         and all(day in all_by_day["SPY"] for day in days)
     )
-    if (
-        identifier in (SECTOR_PEER_CATCHUP, RECENT_INSIDER_INVESTMENT)
-        and not benchmark_ready
+    if not benchmark_ready and identifier in (
+        SECTOR_PEER_CATCHUP,
+        RECENT_INSIDER_INVESTMENT,
+        SECTOR_BALANCED_INDEX_SAMPLING,
     ):
         raise ResearchError(
             f"{recipe['name']} requires complete SPY prices and actions for the selected period."

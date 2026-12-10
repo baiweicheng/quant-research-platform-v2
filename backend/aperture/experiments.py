@@ -110,10 +110,10 @@ def create(store: Store, data: dict) -> dict:
         )
     data = {**data, **pinned}
     cost_profile = data.get("cost_profile", "standard")
-    ds = research_dataset(store, data["dataset_id"], recipe)
     start, split, end = (
         date.fromisoformat(data[k]) for k in ("start", "holdout_start", "end")
     )
+    ds = research_dataset(store, data["dataset_id"], recipe, end=end)
     days = calendar.sessions(start, end)
     dev = [d for d in days if d < split]
     final = [d for d in days if d >= split]
@@ -130,6 +130,10 @@ def create(store: Store, data: dict) -> dict:
         )
     if recipe.get("requires_insider_research"):
         from .insider_data import require_inputs
+
+        require_inputs(ds, days[-1])
+    elif recipe.get("requires_filed_shares"):
+        from .sector_balanced_index_sampling import require_inputs
 
         require_inputs(ds, days[-1])
     elif recipe.get("requires_dated_sectors"):
@@ -335,12 +339,15 @@ def retire(store: Store, identifier: str) -> dict:
 def execute(store: Store, job: dict, progress) -> dict:
     p = protocol(store, job["payload"]["protocol_id"])
     recipe = _frozen_recipe(p)
-    ds = research_dataset(store, p["dataset_id"], recipe)
+    phase = job["payload"]["phase"]
+    data_end = p["end"] if phase == "holdout" else p["development_end"]
+    ds = research_dataset(
+        store, p["dataset_id"], recipe, end=date.fromisoformat(data_end)
+    )
     if ds.digest != p["source_digest"]:
         raise ResearchError(
             "The frozen dataset changed. Create a new protocol; saved results remain available."
         )
-    phase = job["payload"]["phase"]
     policy = replace(
         backtest_policy(
             p.get("cost_profile", "standard"),

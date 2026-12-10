@@ -87,6 +87,7 @@ def test_archived_strategy_is_unavailable_to_research_and_queued_jobs(
             "value_momentum",
             "diversified_earnings_size",
             "recent_insider_investment",
+            "sector_balanced_index_sampling",
         }
         registry = client.get("/api/research/protocols").json()
         if identifier in HIDDEN_STRATEGIES:
@@ -130,7 +131,7 @@ def test_earnings_weighted_freezes_registered_validation_inputs(
     experiment, monkeypatch
 ):
     store, dataset, data = experiment
-    monkeypatch.setattr("aperture.experiments.research_dataset", lambda *_: dataset)
+    monkeypatch.setattr("aperture.experiments.research_dataset", lambda *_, **__: dataset)
     path = "/api/research/protocols"
     payload = {**data, "strategy_id": "diversified_earnings_size"}
     with TestClient(create_app(store.path, None), headers=HEADER) as client:
@@ -162,7 +163,7 @@ def test_revised_strategy_rejects_old_protocol_before_releasing_holdout(
 ):
     store, dataset, data = experiment
     identifier = "diversified_earnings_size"
-    monkeypatch.setattr("aperture.experiments.research_dataset", lambda *_: dataset)
+    monkeypatch.setattr("aperture.experiments.research_dataset", lambda *_, **__: dataset)
     with monkeypatch.context() as previous:
         recipe = strategy(identifier)
         previous.setitem(recipe, "version", "1.0.0")

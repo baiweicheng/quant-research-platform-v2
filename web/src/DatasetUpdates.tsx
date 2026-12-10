@@ -189,7 +189,7 @@ export default function DatasetUpdates({
                     <p className="field-hint">
                       {chosen.metadata?.dated_sector_history?.through
                         ? `Dated sectors through ${chosen.metadata.dated_sector_history.through}.`
-                        : "Sector Peer Catch-up needs dated sectors for tests after 2023."}
+                        : "Use dated sectors for strategies that need historical sector and issuer labels after 2023."}
                     </p>
                     {datedSectors.error && (
                       <Notice error>{datedSectors.error.message}</Notice>

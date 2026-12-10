@@ -736,18 +736,23 @@ def create_app(
                     "Starting capital must be between $100 and $1 billion."
                 )
         if recipe.get("requires_dated_sectors"):
-            from . import calendar, dated_sectors, insider_data
+            from . import (
+                calendar,
+                dated_sectors,
+                insider_data,
+                sector_balanced_index_sampling,
+            )
 
             end = date.fromisoformat(summary["end"])
             if kind == "backtest":
                 sessions = calendar.sessions(payload.start, payload.end)
                 if sessions:
                     end = sessions[-1]
-            source = (
-                insider_data
-                if recipe.get("requires_insider_research")
-                else dated_sectors
-            )
+            source = dated_sectors
+            if recipe.get("requires_insider_research"):
+                source = insider_data
+            elif recipe.get("requires_filed_shares"):
+                source = sector_balanced_index_sampling
             source.require_coverage(summary["kind"], summary.get("metadata", {}), end)
         return payload.model_dump(mode="json")
 

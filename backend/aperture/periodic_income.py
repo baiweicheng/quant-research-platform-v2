@@ -5,7 +5,7 @@ import json
 import re
 from collections import defaultdict
 from dataclasses import dataclass, replace
-from datetime import date
+from datetime import date, timedelta
 from functools import lru_cache
 from hashlib import sha256
 from math import isfinite
@@ -374,8 +374,31 @@ def load_reports(store, dataset):
     return result
 
 
-def research_dataset(store, dataset_id, recipe):
+def research_dataset(store, dataset_id, recipe, *, end=None):
     dataset = store.dataset(dataset_id)
+    if recipe.get("requires_filed_shares"):
+        from . import calendar, dated_sectors, sector_balanced_index_sampling
+
+        last = max(rows[-1].session for rows in dataset.bars.values() if rows)
+        end = min(end or last, last)
+        # An end date on a weekend or holiday refers to the previous exchange session.
+        end = calendar.sessions(end - timedelta(days=10), end)[-1]
+        sector_balanced_index_sampling.require_coverage(
+            dataset.kind, dataset.metadata, end
+        )
+        if end > dated_sectors.SEED_END:
+            dataset = replace(
+                dataset,
+                dated_sector_history=dated_sectors.load_extension(
+                    store, dataset.metadata
+                ),
+            )
+        return replace(
+            dataset,
+            filed_share_history=sector_balanced_index_sampling.load_shares(
+                store, dataset, end
+            ),
+        )
     if recipe.get("requires_dated_sectors"):
         from .dated_sectors import load_extension
 

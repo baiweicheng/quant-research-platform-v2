@@ -71,6 +71,7 @@ export function TaskDialog({
     datedStrategies.length > 0 &&
     datedStrategies.length === selectedStrategies.length;
   const needsInsider = datedStrategies.some((s) => s.requires_insider_research);
+  const needsFiledShares = datedStrategies.some((s) => s.requires_filed_shares);
   const visibleStrategies = availableStrategies.filter((s) =>
     `${s.name} ${s.category}`
       .toLowerCase()
@@ -352,9 +353,10 @@ export function TaskDialog({
         {dataset?.kind === "imported" &&
           datedStrategies.some((s) => !s.requires_insider_research) && (
             <Notice>
-              Sector Peer Catch-up uses dated sector and issuer evidence. For
-              tests in 2024 or later, add dated sectors in Data and select the
-              new Research snapshot.
+              For tests in 2024 or later, add dated sectors in Data and
+              select the resulting Research snapshot.
+              {needsFiledShares &&
+                " Sector-Balanced Index Sampling also needs SEC financial data on the selected snapshot."}
             </Notice>
           )}
         {dataset?.kind === "imported" && needsInsider && (
@@ -404,8 +406,8 @@ export function TaskDialog({
             <p className="field-hint">
               {dataset &&
                 `Dataset coverage: ${dataset.start} to ${dataset.end}. `}
-              {needsInsider
-                ? "Recent Insider Investment needs 252 prior trading sessions."
+              {needsFiledShares || needsInsider
+                ? "Allow 252 prior trading sessions."
                 : datedOnly
                   ? "Sector Peer Catch-up uses 63 sessions for liquidity and 21 session returns for the signal."
                   : selectedStrategies.length > 0 &&

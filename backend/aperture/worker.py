@@ -290,7 +290,8 @@ def execute(store: Store, job: dict):
         return
     identifier = payload["strategy_id"]
     recipe = runnable_strategy(identifier)
-    dataset = research_dataset(store, payload["dataset_id"], recipe)
+    end = date.fromisoformat(payload["end"]) if job["kind"] == "backtest" else None
+    dataset = research_dataset(store, payload["dataset_id"], recipe, end=end)
     update(5, "Validating immutable inputs")
     if job["kind"] == "backtest":
         body = run(

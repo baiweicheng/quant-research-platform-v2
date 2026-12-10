@@ -126,6 +126,7 @@ class Dataset:
     )
     dated_sector_history: tuple[dict, ...] | None = field(default=None, repr=False)
     insider_research: dict | None = field(default=None, repr=False)
+    filed_share_history: dict | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)
@@ -580,6 +581,27 @@ STRATEGIES = [
         "research_only": True,
         "requires_dated_sectors": True,
         "requires_insider_research": True,
+        "frequency": "weekly",
+        "calendar_year_comparison": True,
+        "validation_inputs": {
+            "cost_profile": "higher",
+            "coverage_mode": "strict",
+            "dividend_model": "ex_date",
+        },
+    },
+    {
+        "id": "sector_balanced_index_sampling",
+        "version": "1.0.0",
+        "name": "Sector-Balanced Index Sampling",
+        "category": "Index sampling",
+        "description": "Build a compact S&P 500 portfolio with sector weights based on issuer size. Choose stocks whose combined returns have tracked SPY.",
+        "definition": "Measure sector size using dated S&P 500 membership, closing prices and original annual SEC share counts. Shortlist the 18 largest liquid issuers per sector with 252 daily returns and at least $20 million in median daily dollar volume over 63 sessions. Allocate 20 positions across sectors, with equal weights within each sector, a 6% stock cap, a 25% sector cap and at least 3% cash. Use same-sector swaps to improve how the portfolio tracks SPY over the last 252 sessions, with a preference for existing holdings. Review weekly and rebalance at the next open after the first review of each month or an eligibility change.",
+        "inputs": "Historical S&P 500 membership, dated sectors, original SEC annual shares and assets, and split- and distribution-aware stock and SPY returns. For 2024 onward, use a Research snapshot with SEC financials and dated sectors.",
+        "risk": "Released for Research under a one-time exception to the 8% drawdown cap. The frozen 2019–2023 Higher-cost run led SPY by 3.93 annualized points with 8.0735% relative drawdown. A compact portfolio can still diverge materially from SPY.",
+        "implemented": True,
+        "research_only": True,
+        "requires_dated_sectors": True,
+        "requires_filed_shares": True,
         "frequency": "weekly",
         "calendar_year_comparison": True,
         "validation_inputs": {
