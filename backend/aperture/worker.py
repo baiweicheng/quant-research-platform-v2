@@ -145,7 +145,7 @@ def execute(store: Store, job: dict):
             {
                 "dataset_id": saved["id"],
                 "dataset_name": saved["name"],
-                "completion_message": f"Dated sectors ready through {saved['end']}. Select this Research snapshot for Sector Peer Catch-up.",
+                "completion_message": f"Dated sectors ready through {saved['end']}.",
             },
         )
         return

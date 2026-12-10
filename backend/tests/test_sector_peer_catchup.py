@@ -10,6 +10,7 @@ from aperture import calendar, dated_sectors
 from aperture.api import create_app
 from aperture.backtest import run
 from aperture.domain import (
+    ARCHIVED_STRATEGIES,
     Bar,
     Dataset,
     ResearchError,
@@ -74,7 +75,7 @@ def test_sector_score_excludes_the_stock_and_caps_a_large_lag():
     assert lone.score == 0 and lone.components["peer_excess_log_return"] is None
 
 
-def test_catalog_keeps_the_strategy_research_only():
+def test_archived_recipe_retains_its_research_definition():
     recipe = strategy(ID)
     assert recipe["version"] == "1.0.0" and recipe["frequency"] == "weekly"
     assert recipe["validation_inputs"] == {
@@ -82,7 +83,7 @@ def test_catalog_keeps_the_strategy_research_only():
         "coverage_mode": "strict",
         "dividend_model": "ex_date",
     }
-    with pytest.raises(ResearchError, match="research only"):
+    with pytest.raises(ResearchError, match="is archived"):
         paper_strategy(ID)
 
 
@@ -305,6 +306,11 @@ def test_later_dated_sources_are_user_attached_and_pinned(tmp_path, monkeypatch)
         "dividend_model": "ex_date",
         "coverage_mode": "strict",
     }
+    archived = client.post("/api/tasks/backtest", json=request)
+    assert archived.status_code == 422 and "is archived" in archived.text
+    monkeypatch.setattr(
+        "aperture.domain.ARCHIVED_STRATEGIES", ARCHIVED_STRATEGIES - {ID}
+    )
     rejected = client.post("/api/tasks/backtest", json=request)
     assert rejected.status_code == 422 and dated_sectors.NEEDS_HISTORY in rejected.text
     job = client.post(f"/api/datasets/{base.id}/dated-sectors", json={})

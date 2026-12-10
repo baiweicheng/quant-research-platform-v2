@@ -1317,6 +1317,58 @@ def test_archived_paper_config_blocks_new_work_and_reconciles_accepted_order(
     assert len(store.jobs()) == len(broker.submissions) == 1
 
 
+def test_archived_weekly_paper_config_blocks_new_work_and_hides_identity(
+    paper, monkeypatch
+):
+    store, broker, cfg = paper
+    data = {
+        "strategy_id": "liquidity_volatility_rotation",
+        "mode": "manual",
+        "execution": "broker_market",
+        "universe": "custom",
+        "symbols": cfg["symbols"],
+        "data_start": cfg["data_start"],
+        "max_drift": cfg["max_drift"],
+        **cfg["policy"],
+    }
+    with monkeypatch.context() as legacy:
+        legacy.setattr("aperture.domain.ARCHIVED_STRATEGIES", frozenset())
+        legacy.setattr("aperture.paper.weekly_model", lambda *_: None)
+        legacy.setattr("aperture.paper.load_reports", lambda *_: {})
+        broker.at = datetime(2026, 11, 1, 23, tzinfo=UTC)
+        source = store.dataset("prices")
+        friday = store.save_dataset(
+            replace(
+                source,
+                id="weekly-hidden-prices",
+                digest="weekly-hidden-prices",
+                bars={
+                    s: tuple(b for b in bars if b.session <= date(2026, 10, 30))
+                    for s, bars in source.bars.items()
+                },
+            ),
+            b"weekly hidden",
+            [],
+        )
+        legacy.setattr("aperture.bundles.download", lambda *a, **kw: friday)
+        cfg = save_configuration(store, data)
+        allow(store)
+        p = prepared((store, broker, cfg))
+    with TestClient(
+        create_app(store.path, None), headers={"X-Aperture-Client": "1"}
+    ) as client:
+        state = client.get("/api/paper").json()
+        assert state["archived_strategy"] == "The previously selected strategy"
+        assert state["plans"][0]["hidden_strategy"] is True
+        for path, body in (
+            ("/api/paper/config", data),
+            ("/api/paper/actions/prepare", {}),
+            (f"/api/paper/plans/{p['id']}/approve", {"acknowledge": True}),
+        ):
+            r = client.post(path, json=body)
+            assert r.status_code == 422 and "is archived" in r.json()["detail"]
+
+
 def test_api_header_approval_and_no_live_routes(paper):
     store, _, _ = paper
     with TestClient(create_app(store.path, None)) as c:

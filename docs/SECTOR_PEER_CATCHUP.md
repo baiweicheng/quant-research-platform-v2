@@ -1,6 +1,8 @@
 # Sector Peer Catch-up
 
-Version 1.0.0 is available under Research. Each week the strategy looks for stocks that lagged a broad positive move among their sector peers. It reviews eligibility every week and normally changes the stock list every four weeks.
+This strategy is archived in Aperture. The rules and development evidence below are retained for reference.
+
+Version 1.0.0 was available under Research. Each week the strategy looks for stocks that lagged a broad positive move among their sector peers. It reviews eligibility every week and normally changes the stock list every four weeks.
 
 ## Rule
 

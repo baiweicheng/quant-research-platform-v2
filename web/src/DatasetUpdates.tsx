@@ -5,15 +5,24 @@ import { RefreshCw } from "lucide-react";
 import { api } from "./api";
 import { savedSnapshotGroups, snapshotLabel } from "./snapshots";
 import { Notice } from "./components";
-import type { Dataset } from "./types";
+import type { Dataset, Strategy } from "./types";
 
 export default function DatasetUpdates({
   datasets,
   preparing = false,
+  strategies = [],
 }: {
   datasets: Dataset[];
   preparing?: boolean;
+  strategies?: Strategy[];
 }) {
+  const needsDatedSectors = strategies.some(
+    (s) =>
+      s.implemented && s.requires_dated_sectors && !s.requires_insider_research,
+  );
+  const needsInsiderResearch =
+    !strategies.length ||
+    strategies.some((s) => s.implemented && s.requires_insider_research);
   const { research, paper } = savedSnapshotGroups(datasets);
   const available = [research, paper].filter(
     (d): d is Dataset => d?.metadata?.provider === "alpaca",
@@ -157,57 +166,65 @@ export default function DatasetUpdates({
             chosen.id === research?.id &&
             chosen.end > "2023-12-29" && (
               <>
-                <div className="form-action">
-                  <button
-                    type="button"
-                    className="button secondary"
-                    disabled={
-                      preparing ||
-                      datedSectors.isPending ||
-                      insider.isPending ||
-                      (chosen.metadata?.dated_sector_history?.through ?? "") >=
-                        chosen.end
-                    }
-                    onClick={() => datedSectors.mutate()}
-                  >
-                    {datedSectors.isPending
-                      ? "Queueing dated sectors…"
-                      : "Add dated sectors"}
-                  </button>
-                </div>
-                <p className="field-hint">
-                  {chosen.metadata?.dated_sector_history?.through
-                    ? `Dated sectors through ${chosen.metadata.dated_sector_history.through}.`
-                    : "Sector Peer Catch-up needs dated sectors for tests after 2023."}
-                </p>
-                {datedSectors.error && (
-                  <Notice error>{datedSectors.error.message}</Notice>
+                {needsDatedSectors && (
+                  <>
+                    <div className="form-action">
+                      <button
+                        type="button"
+                        className="button secondary"
+                        disabled={
+                          preparing ||
+                          datedSectors.isPending ||
+                          insider.isPending ||
+                          (chosen.metadata?.dated_sector_history?.through ??
+                            "") >= chosen.end
+                        }
+                        onClick={() => datedSectors.mutate()}
+                      >
+                        {datedSectors.isPending
+                          ? "Queueing dated sectors…"
+                          : "Add dated sectors"}
+                      </button>
+                    </div>
+                    <p className="field-hint">
+                      {chosen.metadata?.dated_sector_history?.through
+                        ? `Dated sectors through ${chosen.metadata.dated_sector_history.through}.`
+                        : "Sector Peer Catch-up needs dated sectors for tests after 2023."}
+                    </p>
+                    {datedSectors.error && (
+                      <Notice error>{datedSectors.error.message}</Notice>
+                    )}
+                  </>
                 )}
-                <div className="form-action">
-                  <button
-                    type="button"
-                    className="button secondary"
-                    disabled={
-                      preparing ||
-                      insider.isPending ||
-                      datedSectors.isPending ||
-                      (chosen.metadata?.insider_research?.through ?? "") >=
-                        chosen.end
-                    }
-                    onClick={() => insider.mutate()}
-                  >
-                    {insider.isPending
-                      ? "Queueing insider inputs…"
-                      : "Add insider research inputs"}
-                  </button>
-                </div>
-                <p className="field-hint">
-                  {chosen.metadata?.insider_research?.through
-                    ? `Insider research inputs through ${chosen.metadata.insider_research.through}.`
-                    : "Prepare Form 4 disclosures, annual shares and dated sectors for Recent Insider Investment. This creates a new Research snapshot."}
-                </p>
-                {insider.error && (
-                  <Notice error>{insider.error.message}</Notice>
+                {needsInsiderResearch && (
+                  <>
+                    <div className="form-action">
+                      <button
+                        type="button"
+                        className="button secondary"
+                        disabled={
+                          preparing ||
+                          insider.isPending ||
+                          datedSectors.isPending ||
+                          (chosen.metadata?.insider_research?.through ?? "") >=
+                            chosen.end
+                        }
+                        onClick={() => insider.mutate()}
+                      >
+                        {insider.isPending
+                          ? "Queueing insider inputs…"
+                          : "Add insider research inputs"}
+                      </button>
+                    </div>
+                    <p className="field-hint">
+                      {chosen.metadata?.insider_research?.through
+                        ? `Insider research inputs through ${chosen.metadata.insider_research.through}.`
+                        : "Prepare Form 4 disclosures, annual shares and dated sectors for Recent Insider Investment. This creates a new Research snapshot."}
+                    </p>
+                    {insider.error && (
+                      <Notice error>{insider.error.message}</Notice>
+                    )}
+                  </>
                 )}
               </>
             )}

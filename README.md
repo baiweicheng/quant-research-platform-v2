@@ -64,11 +64,7 @@ Downloads and updates include the required source checks automatically. There is
 
 **Liquidity and Breadth** is a weekly technical strategy that uses sustained trading liquidity, relative volatility, sector participation and SPY beta. [Strategy rules and annual results](docs/LIQUIDITY_BREADTH.md)
 
-**Sector Peer Catch-up** buys stocks that lag positive moves among their sector peers. The Research-only recipe refreshes the basket every four weeks and uses archived classifications. [Strategy rules, data preparation and validation](docs/SECTOR_PEER_CATCHUP.md)
-
 **Earnings and Pullback Rotation** is a weekly hybrid that combines filed earnings and beta-adjusted relative strength, with a pullback rule after broad market declines. [Strategy rules and full-period Standard-cost comparison](docs/EARNINGS_PULLBACK_ROTATION.md)
-
-**Liquidity and Volatility Rotation** is available in Research and Paper Settings. It uses filed profitability as an eligibility screen, with volatility-adjusted liquidity, risk-adjusted trends and a rebound rule after broad market declines. [Strategy rules and annual results](docs/LIQUIDITY_VOLATILITY_ROTATION.md)
 
 **Operating Efficiency and Volatility Budgeting** is available in Research and Paper Settings. Version 1.3.0 ranks asset turnover, cash reserves and comparable revenue growth across the 70 most liquid eligible issuers and combines the ranks with price signals. Individual stock volatility affects position weights, and a 25-basis-point band limits small weight changes. [Strategy rules and replay results](docs/OPERATING_EFFICIENCY_VOLATILITY.md)
 

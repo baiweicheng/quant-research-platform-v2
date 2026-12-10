@@ -95,6 +95,7 @@ def test_one_submission_keeps_common_inputs_and_saves_independent_results(batch)
     [
         {"strategy_ids": []},
         {"strategy_ids": ["momentum", "unknown"]},
+        {"strategy_ids": ["momentum", "diversified_earnings_size"]},
         {"strategy_ids": ["momentum", "liquidity_volatility_rotation"]},
         {"strategy_ids": ["momentum", "profitable_liquidity_leaders"]},
         {"dataset_id": "deleted"},

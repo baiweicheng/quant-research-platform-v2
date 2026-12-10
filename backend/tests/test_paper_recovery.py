@@ -29,7 +29,7 @@ def weekly(staged, monkeypatch, *, universe="custom", funding="cash_only"):
         store,
         {
             **old["policy"],
-            "strategy_id": "liquidity_volatility_rotation",
+            "strategy_id": "diversified_earnings_size",
             "mode": "manual",
             "execution": "broker_market",
             "funding_policy": funding,
@@ -46,7 +46,9 @@ def weekly(staged, monkeypatch, *, universe="custom", funding="cash_only"):
             for s in ("AAPL", "MSFT")
             if s not in dataset.metadata.get("research_exclusions", [])
         }
-        return SimpleNamespace(decision=lambda *_: ([], [], targets, [], {}))
+        return SimpleNamespace(
+            previous={}, decision=lambda *_, **__: ([], [], targets, [], {})
+        )
 
     monkeypatch.setattr("aperture.paper.weekly_model", weekly_model)
     monkeypatch.setattr("aperture.paper.load_reports", lambda *_: {})

@@ -401,7 +401,11 @@ function DataPage({ state }: { state: State }) {
         <h1>Data</h1>
         {state.datasets.length > 0 && <ResearchManager category="Datasets" />}
       </div>
-      <DatasetUpdates datasets={state.datasets} preparing={preparingData} />
+      <DatasetUpdates
+        datasets={state.datasets}
+        preparing={preparingData}
+        strategies={state.strategies}
+      />
       <MarketData open={!hasDownload} />
       {!preparingData && <FundamentalsPanel datasets={state.datasets} />}
       {!!state.datasets.length && (

@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
 import DatasetUpdates from "./DatasetUpdates";
-import type { Dataset } from "./types";
+import type { Dataset, Strategy } from "./types";
 
 const price = {
   id: "prices",
@@ -36,7 +36,11 @@ const sec = {
     },
   },
 } as Dataset;
-function setup(datasets = [sec, price], fail = false) {
+function setup(
+  datasets = [sec, price],
+  fail = false,
+  strategies: Strategy[] = [],
+) {
   const fetcher = vi.fn(async () => ({
     ok: !fail,
     status: fail ? 400 : 202,
@@ -53,7 +57,7 @@ function setup(datasets = [sec, price], fail = false) {
       }
     >
       <MemoryRouter>
-        <DatasetUpdates datasets={datasets} />
+        <DatasetUpdates datasets={datasets} strategies={strategies} />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -182,8 +186,51 @@ it("refreshes filed share units against saved prices without a market download",
   expect(fetcher).toHaveBeenCalledTimes(1);
 });
 
-it("adds dated sectors to the selected Research snapshot for later tests", async () => {
-  const fetcher = setup();
+it("hides standalone dated sectors when no visible strategy requires them", async () => {
+  const fetcher = setup([sec, price], false, [
+    {
+      id: "recent_insider_investment",
+      name: "Recent Insider Investment",
+      version: "1.0.0",
+      category: "Fundamental",
+      description: "Fixture",
+      inputs: "Fixture",
+      risk: "Fixture",
+      implemented: true,
+      requires_dated_sectors: true,
+      requires_insider_research: true,
+    },
+  ]);
+  await userEvent.click(screen.getByText("More refresh options"));
+  expect(
+    screen.queryByRole("button", { name: "Add dated sectors" }),
+  ).not.toBeInTheDocument();
+  expect(screen.queryByText(/Sector Peer Catch-up/)).not.toBeInTheDocument();
+  await userEvent.click(
+    screen.getByRole("button", { name: "Add insider research inputs" }),
+  );
+  await waitFor(() =>
+    expect(fetcher).toHaveBeenCalledWith(
+      "/api/datasets/sec/insider-research",
+      expect.anything(),
+    ),
+  );
+});
+
+it("adds dated sectors to the selected Research snapshot when a visible strategy needs them", async () => {
+  const fetcher = setup([sec, price], false, [
+    {
+      id: "sector_peer_catchup",
+      name: "Sector Peer Catch-up",
+      version: "1.0.0",
+      category: "Technical",
+      description: "Fixture",
+      inputs: "Fixture",
+      risk: "Fixture",
+      implemented: true,
+      requires_dated_sectors: true,
+    },
+  ]);
   await userEvent.click(screen.getByText("More refresh options"));
   expect(
     screen.getByText(/needs dated sectors for tests after 2023/),

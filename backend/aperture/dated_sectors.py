@@ -34,7 +34,7 @@ NEEDS_HISTORY = (
     "In Data, open More refresh options and add dated sectors to this Research snapshot."
 )
 NOTE = (
-    "Sector Peer Catch-up uses archived monthly S&P 500 constituent page revisions. "
+    "Dated sector and issuer labels use archived monthly S&P 500 constituent page revisions. "
     "Only a revision published by the decision cutoff can supply an issuer or sector. "
     "Archived public classifications can lag changes and do not certify index membership."
 )

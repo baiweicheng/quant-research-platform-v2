@@ -38,7 +38,7 @@ New downloads and ordinary updates verify EPS share units against the source fil
 
 ## Run several strategies together
 
-The Research library offers 12–1 Momentum, Value + Momentum, Liquidity and Volatility Rotation, and Earnings-Weighted Diversification. See the [paper execution contract](PAPER_TRADING.md) for Paper Settings availability.
+The Research library offers 12–1 Momentum, Value + Momentum, Earnings-Weighted Diversification, and Recent Insider Investment. See the [paper execution contract](PAPER_TRADING.md) for Paper Settings availability.
 
 Hidden strategies are excluded from the catalog and block new runs. Aperture retains their implementations. A locked validation period can still be retired from **Research → Validation**.
 
@@ -49,6 +49,6 @@ cannot start new research evaluations or paper orders.
 
 In **Research → New backtest**, select one or more strategies, choose the shared dataset, dates, starting capital and accounting options, then choose **Run N backtests**. **Select all** includes every available strategy; larger catalogs also have search. Selection is preserved when search hides an item.
 
-Historical research records remain available in the documentation for [Balance Sheet and Stable Liquidity](BALANCE_SHEET_STABLE_LIQUIDITY.md), [Cash-Backed Sector Leaders](CASH_BACKED_SECTOR_LEADERS.md), and [Liquidity and Payout Balance](LIQUIDITY_PAYOUT_BALANCE.md).
+Historical research records remain available in the documentation for [Balance Sheet and Stable Liquidity](BALANCE_SHEET_STABLE_LIQUIDITY.md), [Cash-Backed Sector Leaders](CASH_BACKED_SECTOR_LEADERS.md), [Liquidity and Payout Balance](LIQUIDITY_PAYOUT_BALANCE.md), [Liquidity and Volatility Rotation](LIQUIDITY_VOLATILITY_ROTATION.md), and [Sector Peer Catch-up](SECTOR_PEER_CATCHUP.md).
 
 Activity names each strategy and shows its progress separately. Each run produces its own ordinary saved result for the existing comparison view. The local worker processes the queue in order to bound memory use. Repeated submissions reuse identical queued/running tasks. All selected inputs are checked together before anything is queued; final-test date reservations and other existing research safeguards still apply. Allocation reviews continue to use one strategy.
