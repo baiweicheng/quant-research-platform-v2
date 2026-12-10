@@ -533,7 +533,11 @@ export function RunDetail({
             Synthetic practice data · These returns have no investment meaning.
           </div>
         )}
-        <MetricStrip metrics={window.metrics} showRelativeDrawdown />
+        <MetricStrip
+          metrics={window.metrics}
+          showRelativeDrawdown
+          showAnnualizedLead
+        />
         <p className="range-note allocation-summary">
           Average allocation: {percent(exposure.stocks)} stocks /{" "}
           {percent(exposure.cash)} cash.

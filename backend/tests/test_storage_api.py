@@ -311,6 +311,50 @@ def test_result_view_attributes_saved_fills_before_truncation(tmp_path, legacy):
     assert client.get(path + "?download=true").json()["windows"] == body["windows"]
 
 
+def test_result_view_backfills_annualized_lead_for_legacy_saved_results(tmp_path):
+    client = TestClient(create_app(tmp_path / "test.sqlite"))
+    store = client.app.state.store
+    curve = [
+        {
+            "session": session,
+            "equity": equity,
+            "benchmark": benchmark,
+            "cash": "0",
+            "receivable": "0",
+        }
+        for session, equity, benchmark in [
+            ("2024-01-02", "100000", "100000"),
+            ("2025-12-04", "150000", "130000"),
+            ("2026-11-27", "188000", "157000"),
+            ("2026-12-01", "190000", "158000"),
+            ("2026-12-04", "192548.57675837435", "159570.05844433125"),
+        ]
+    ]
+    legacy_windows = {
+        period: {
+            **window,
+            "metrics": {
+                k: v
+                for k, v in window["metrics"].items()
+                if k not in {"benchmark_cagr", "annualized_difference"}
+            },
+        }
+        for period, window in windows(curve).items()
+    }
+    body = {"curve": curve, "windows": legacy_windows, "trades": [], "policy": {}}
+    job = store.enqueue("download", {})
+    store.finish(job, body)
+    path = f"/api/results/{store.jobs()[0]['result_id']}"
+
+    view = client.get(path + "?view=true").json()
+    all_metrics = view["windows"]["All"]["metrics"]
+    assert all_metrics["benchmark_cagr"] == pytest.approx(0.173473509, abs=1e-6)
+    assert all_metrics["annualized_difference"] == pytest.approx(0.077944467, abs=1e-6)
+    assert view["windows"]["1W"]["metrics"]["benchmark_cagr"] is None
+    assert view["windows"]["1W"]["metrics"]["annualized_difference"] is None
+    assert client.get(path + "?download=true").json()["windows"] == legacy_windows
+
+
 def dividend_fixture():
     rows = [
         "symbol,date,open,high,low,close,volume,sector,dividend,pay_date",

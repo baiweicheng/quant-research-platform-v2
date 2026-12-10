@@ -33,8 +33,32 @@ def costs_by_session(
     return costs
 
 
+def with_annualized_comparison(result: dict) -> dict:
+    """Populate annualized SPY comparison metrics for saved results missing them."""
+    curve = result.get("curve") or []
+    windows_map = result.get("windows") or {}
+    output = {}
+    for period, window in windows_map.items():
+        metrics = window["metrics"]
+        if "benchmark_cagr" in metrics and "annualized_difference" in metrics:
+            output[period] = window
+            continue
+        subset = curve[window["start_index"] :]
+        computed = summarize(subset)
+        output[period] = {
+            **window,
+            "metrics": {
+                "benchmark_cagr": computed["benchmark_cagr"],
+                "annualized_difference": computed["annualized_difference"],
+                **metrics,
+            },
+        }
+    return output
+
+
 def windows_with_attribution(result: dict) -> dict:
     """Add back the direct debits on the saved holdings path for each period."""
+    enriched_windows = with_annualized_comparison(result)
     policy = result.get("policy", {})
     fixed_slippage = (
         Decimal(policy["slippage_bps"]) / 10_000
@@ -43,7 +67,7 @@ def windows_with_attribution(result: dict) -> dict:
     )
     strategy_costs = costs_by_session(result["trades"], fixed_slippage)
     if strategy_costs is None:
-        return result["windows"]
+        return enriched_windows
     benchmark_costs = (
         costs_by_session(result["benchmark_trades"], fixed_slippage)
         if "benchmark_trades" in result
@@ -53,7 +77,7 @@ def windows_with_attribution(result: dict) -> dict:
     curve = result["curve"]
     last = curve[-1]
     output = {}
-    for period, window in result["windows"].items():
+    for period, window in enriched_windows.items():
         first = curve[window["start_index"]]
         if first["session"] == last["session"]:
             output[period] = window
@@ -123,6 +147,8 @@ def summarize(curve: list[dict]) -> dict:
             "relative_drawdown": None,
             "volatility": None,
             "cagr": None,
+            "benchmark_cagr": None,
+            "annualized_difference": None,
         }
     values = [float(row["equity"]) for row in curve]
     result = values[-1] / values[0] - 1
@@ -146,6 +172,19 @@ def summarize(curve: list[dict]) -> dict:
         date.fromisoformat(curve[-1]["session"])
         - date.fromisoformat(curve[0]["session"])
     ).days
+    cagr = (
+        (values[-1] / values[0]) ** (365.25 / elapsed) - 1 if elapsed >= 365 else None
+    )
+    benchmark_cagr = (
+        (float(curve[-1]["benchmark"]) / float(curve[0]["benchmark"]))
+        ** (365.25 / elapsed)
+        - 1
+        if benchmark is not None and elapsed >= 365
+        else None
+    )
+    annualized_difference = (
+        None if cagr is None or benchmark_cagr is None else cagr - benchmark_cagr
+    )
     return {
         "return": result,
         "benchmark_return": benchmark,
@@ -153,9 +192,9 @@ def summarize(curve: list[dict]) -> dict:
         "drawdown": drawdown,
         "relative_drawdown": relative_drawdown,
         "volatility": stdev(returns) * sqrt(252) if len(returns) >= 20 else None,
-        "cagr": (values[-1] / values[0]) ** (365.25 / elapsed) - 1
-        if elapsed >= 365
-        else None,
+        "cagr": cagr,
+        "benchmark_cagr": benchmark_cagr,
+        "annualized_difference": annualized_difference,
     }
 
 

@@ -190,7 +190,7 @@ it("makes the low equity exposure of a legacy result prominent without changing 
   ).toBeVisible();
 });
 
-it("shows the selected period’s SPY-relative drawdown as the fourth key metric", () => {
+it("shows all five key metrics including annualized SPY lead and SPY-relative drawdown", () => {
   const fullWindow = run.windows.All;
   const saved = {
     ...run,
@@ -198,24 +198,93 @@ it("shows the selected period’s SPY-relative drawdown as the fourth key metric
       ...run.windows,
       All: {
         ...fullWindow,
-        metrics: { ...fullWindow.metrics, relative_drawdown: -0.0275 },
+        metrics: {
+          ...fullWindow.metrics,
+          cagr: 0.251418,
+          benchmark_cagr: 0.173474,
+          annualized_difference: 0.077944,
+          relative_drawdown: -0.0275,
+        },
       },
-      "1Y": fullWindow,
+      "1Y": {
+        ...fullWindow,
+        metrics: {
+          ...fullWindow.metrics,
+          cagr: 0.1553,
+          benchmark_cagr: 0.1663,
+          annualized_difference: -0.011,
+        },
+      },
+      "6M": {
+        ...fullWindow,
+        metrics: {
+          ...fullWindow.metrics,
+          benchmark_return: 0.05,
+          cagr: null,
+          benchmark_cagr: null,
+          annualized_difference: null,
+        },
+      },
+      "1W": {
+        ...fullWindow,
+        metrics: {
+          ...fullWindow.metrics,
+          benchmark_return: null,
+          difference: null,
+          cagr: null,
+          benchmark_cagr: null,
+          annualized_difference: null,
+        },
+      },
     },
   };
   const { rerender } = render(
     <RunDetail run={saved} period="All" setPeriod={() => {}} />,
   );
-  const metric = screen
+  const annualizedMetric = screen
+    .getByText("Annualized lead over SPY")
+    .closest("div")!;
+  const drawdownMetric = screen
     .getByText("Max drawdown relative to SPY")
     .closest("div")!;
-  expect(metric).toBe(metric.parentElement?.children[3]);
-  expect(metric.previousElementSibling).toHaveTextContent("Largest decline");
-  expect(within(metric).getByText("2.75%")).toBeVisible();
+  const strip = annualizedMetric.parentElement!;
+  expect(strip.children).toHaveLength(5);
+  expect(annualizedMetric).toBe(strip.children[2]);
+  expect(annualizedMetric.previousElementSibling).toHaveTextContent(
+    "Compared with SPY",
+  );
+  expect(within(annualizedMetric).getByText("+7.79 pp")).toBeVisible();
+  expect(
+    within(annualizedMetric).getByText("+25.14% vs SPY +17.35%"),
+  ).toBeVisible();
+
+  expect(drawdownMetric).toBe(strip.children[4]);
+  expect(drawdownMetric.previousElementSibling).toHaveTextContent(
+    "Largest decline",
+  );
+  expect(within(drawdownMetric).getByText("2.75%")).toBeVisible();
 
   rerender(<RunDetail run={saved} period="1Y" setPeriod={() => {}} />);
-  expect(within(metric).getByText("—")).toBeVisible();
-  expect(within(metric).getByText("Unavailable for this period")).toBeVisible();
+  expect(within(annualizedMetric).getByText("-1.10 pp")).toBeVisible();
+  expect(
+    within(annualizedMetric).getByText("+15.53% vs SPY +16.63%"),
+  ).toBeVisible();
+  expect(within(drawdownMetric).getByText("—")).toBeVisible();
+  expect(
+    within(drawdownMetric).getByText("Unavailable for this period"),
+  ).toBeVisible();
+
+  rerender(<RunDetail run={saved} period="6M" setPeriod={() => {}} />);
+  expect(within(annualizedMetric).getByText("—")).toBeVisible();
+  expect(
+    within(annualizedMetric).getByText("Needs one year of history"),
+  ).toBeVisible();
+
+  rerender(<RunDetail run={saved} period="1W" setPeriod={() => {}} />);
+  expect(within(annualizedMetric).getByText("—")).toBeVisible();
+  expect(
+    within(annualizedMetric).getByText("Unavailable for this period"),
+  ).toBeVisible();
 });
 
 it("loads the selected saved decision without replacing it with another date's audit", async () => {

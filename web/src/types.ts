@@ -234,6 +234,8 @@ export type Metrics = {
   relative_drawdown?: number | null;
   volatility: number | null;
   cagr: number | null;
+  benchmark_cagr?: number | null;
+  annualized_difference?: number | null;
 };
 export type RunSummary = {
   id: string;

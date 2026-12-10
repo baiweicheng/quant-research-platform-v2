@@ -188,21 +188,25 @@ export function MetricStrip({
   account = false,
   spyAsOf,
   showRelativeDrawdown = false,
+  showAnnualizedLead = false,
 }: {
   metrics?: Metrics;
   account?: boolean;
   spyAsOf?: string;
   showRelativeDrawdown?: boolean;
+  showAnnualizedLead?: boolean;
 }) {
   const relativeDrawdown = metrics?.relative_drawdown;
+  const annualizedDifference = metrics?.annualized_difference;
+  const benchmarkCagr = metrics?.benchmark_cagr;
+  const metricsClass =
+    showRelativeDrawdown && showAnnualizedLead
+      ? "metrics metrics-five"
+      : showRelativeDrawdown || showAnnualizedLead
+        ? "metrics metrics-four"
+        : "metrics";
   return (
-    <div
-      className={
-        showRelativeDrawdown
-          ? "metrics metrics-with-relative-drawdown"
-          : "metrics"
-      }
-    >
+    <div className={metricsClass}>
       <div>
         <span>
           {account ? "Account return" : "Strategy return"}
@@ -249,6 +253,24 @@ export function MetricStrip({
             ` · ${metrics?.benchmark_return == null ? "SPY " : ""}as of ${shortDate(spyAsOf)}`}
         </small>
       </div>
+      {showAnnualizedLead && (
+        <div>
+          <span>
+            Annualized lead over SPY
+            <Help text="Strategy annualized return (CAGR) minus SPY annualized return over the displayed period, in percentage points. Requires at least one calendar year of matching SPY data." />
+          </span>
+          <strong>{points(annualizedDifference)}</strong>
+          <small>
+            {annualizedDifference != null
+              ? metrics?.cagr != null && benchmarkCagr != null
+                ? `${percent(metrics.cagr, true)} vs SPY ${percent(benchmarkCagr, true)}`
+                : "Annualized spread"
+              : metrics?.benchmark_return != null && metrics?.cagr == null
+                ? "Needs one year of history"
+                : "Unavailable for this period"}
+          </small>
+        </div>
+      )}
       <div>
         <span>
           Largest decline

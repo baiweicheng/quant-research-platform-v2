@@ -240,10 +240,52 @@ def test_metrics_independent_known_path_and_benchmark_percentage_points():
     )
     assert metrics["difference"] == pytest.approx(0.02)
     assert metrics["volatility"] is None and metrics["cagr"] is None
+    assert (
+        metrics["benchmark_cagr"] is None and metrics["annualized_difference"] is None
+    )
     periods = windows(curve)
     assert set(periods) == {"1W", "1M", "3M", "6M", "YTD", "1Y", "All"}
     assert periods["1Y"]["limited"] is True
     assert periods["1Y"]["metrics"] == metrics
+
+
+def test_metrics_annualized_benchmark_lead_requires_full_year_and_benchmark():
+    start = date(2024, 1, 2)
+    end = date(2026, 12, 4)
+    curve = [
+        {"session": str(start), "equity": "100000", "benchmark": "100000"},
+        {"session": "2025-12-04", "equity": "150000", "benchmark": "130000"},
+        {
+            "session": str(end),
+            "equity": "192548.57675837435",
+            "benchmark": "159570.05844433125",
+        },
+    ]
+    metrics = summarize(curve)
+    elapsed = (end - start).days
+    expected_cagr = (1.9254857675837435) ** (365.25 / elapsed) - 1
+    expected_spy_cagr = (1.5957005844433125) ** (365.25 / elapsed) - 1
+    assert metrics["cagr"] == pytest.approx(expected_cagr)
+    assert metrics["benchmark_cagr"] == pytest.approx(expected_spy_cagr)
+    assert metrics["annualized_difference"] == pytest.approx(
+        expected_cagr - expected_spy_cagr
+    )
+    assert metrics["annualized_difference"] == pytest.approx(0.077944467, abs=1e-6)
+
+    missing_spy = summarize([{**row, "benchmark": None} for row in curve])
+    assert missing_spy["cagr"] == pytest.approx(expected_cagr)
+    assert missing_spy["benchmark_cagr"] is None
+    assert missing_spy["annualized_difference"] is None
+
+    too_short = summarize(
+        [
+            {"session": "2025-01-01", "equity": "100", "benchmark": "100"},
+            {"session": "2025-12-31", "equity": "120", "benchmark": "110"},
+        ]
+    )
+    assert too_short["cagr"] is None
+    assert too_short["benchmark_cagr"] is None
+    assert too_short["annualized_difference"] is None
 
 
 def test_requested_end_beyond_dataset_rejected(history):
