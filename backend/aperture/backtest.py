@@ -20,6 +20,7 @@ from .cash_backed_sector_leaders import STRATEGY_ID as CASH_BACKED_SECTOR_LEADER
 from .cash_backed_sector_leaders import CashBackedSectorLeaders
 from .domain import (
     ONE,
+    TECHNICAL_BASELINE_WARMUPS,
     ZERO,
     Dataset,
     Policy,
@@ -73,6 +74,7 @@ from .sector_peer_catchup import STRATEGY_ID as SECTOR_PEER_CATCHUP
 from .sector_peer_catchup import SectorPeerCatchup
 from .sectors import HISTORICAL_NOTE, has_sector_history
 from .signals import median_dollar_volume, rank
+from .technical_baselines import TechnicalBaseline
 
 
 def weekly_model(dataset, recipe):
@@ -326,6 +328,11 @@ def run(
             for symbol in symbols
         }
 
+    baseline = (
+        TechnicalBaseline(dataset, identifier, days[-1])
+        if identifier in TECHNICAL_BASELINE_WARMUPS
+        else None
+    )
     tracker = weekly_model(dataset, recipe)
     previous_targets = {}
     roster = dataset.metadata.get("membership")
@@ -438,8 +445,27 @@ def run(
                 "benchmark": None if reference is None else str(reference),
             }
         )
+        if progress and (index % 10 == 0 or index == len(days) - 1):
+            progress(
+                10 + round(index / len(days) * 85),
+                f"Simulating {day}; {len(trades)} fills recorded",
+            )
         if day in decisions and day != days[-1]:
-            if tracker is not None:
+            if baseline is not None:
+                factor_audit = {}
+                ranked, excluded, targets, allocation_notes = baseline.decision(
+                    day, policy
+                )
+                # Keep the basket between signal changes. Merger consideration
+                # can still leave positions outside an otherwise unchanged target.
+                if (
+                    decision_log
+                    and targets == previous_targets
+                    and not portfolio.positions.keys() - targets.keys()
+                ):
+                    continue
+                previous_targets = targets
+            elif tracker is not None:
                 options = {}
                 if identifier in (
                     OPERATING_EFFICIENCY,
@@ -513,11 +539,6 @@ def run(
                     ],
                     "exclusions": excluded,
                 }
-            )
-        if progress and (index % 10 == 0 or index == len(days) - 1):
-            progress(
-                10 + round(index / len(days) * 85),
-                f"Simulating {day}; {len(trades)} fills recorded",
             )
     if coverage_mode == "strict":
         coverage_audit["decision_scope"] = "supplemental" if roster else "fixed_list"

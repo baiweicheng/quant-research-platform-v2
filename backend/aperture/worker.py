@@ -11,6 +11,7 @@ from threading import Thread
 from . import __version__, calendar
 from .backtest import run, weekly_model
 from .domain import (
+    TECHNICAL_BASELINE_WARMUPS,
     Policy,
     ResearchError,
     backtest_policy,
@@ -23,6 +24,7 @@ from .periodic_income import research_dataset
 from .portfolio import target_weights, uses_liquidity_weights
 from .signals import rank
 from .store import Store
+from .technical_baselines import TechnicalBaseline
 
 LOG = logging.getLogger(__name__)
 
@@ -315,7 +317,11 @@ def execute(store: Store, job: dict):
             )
         factor_coverage = None
         model = weekly_model(dataset, recipe)
-        if model is not None:
+        if identifier in TECHNICAL_BASELINE_WARMUPS:
+            ranked, excluded, targets, notes = TechnicalBaseline(
+                dataset, identifier, latest
+            ).decision(latest, policy)
+        elif model is not None:
             latest, (ranked, excluded, targets, notes, factor_coverage) = (
                 model.weekly_review(latest, policy)
             )

@@ -19,7 +19,8 @@ export type Strategy = {
   requires_dated_sectors?: boolean;
   requires_filed_shares?: boolean;
   requires_insider_research?: boolean;
-  frequency?: "monthly" | "weekly";
+  price_warmup_sessions?: number;
+  frequency?: "monthly" | "weekly" | "daily";
   variant_of?: string;
   definition?: string;
 };

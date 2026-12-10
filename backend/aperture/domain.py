@@ -17,6 +17,11 @@ MAX_PORTFOLIO_POSITIONS = 20
 DEFAULT_STOCK_WEIGHT_CAP = Decimal("0.06")
 DEFAULT_SECTOR_WEIGHT_CAP = Decimal("0.25")
 DEFAULT_CASH_RESERVE = Decimal("0.03")
+TECHNICAL_BASELINE_WARMUPS = {
+    "sma_crossover": 200,
+    "rsi_reversal": 15,
+    "macd_crossover": 34,
+}
 
 
 class ResearchError(ValueError):
@@ -241,6 +246,44 @@ class Portfolio:
 
 
 STRATEGIES = [
+    *[
+        {
+            **baseline,
+            "version": "1.0.0",
+            "category": "Technical baseline",
+            "implemented": True,
+            "research_only": True,
+            "frequency": "daily",
+            "price_warmup_sessions": TECHNICAL_BASELINE_WARMUPS[baseline["id"]],
+            "calendar_year_comparison": True,
+            "inputs": f"Split-adjusted daily closing prices and at least {TECHNICAL_BASELINE_WARMUPS[baseline['id']]} consecutive sessions per stock. SPY prices enable the standard benchmark comparison.",
+            "definition": baseline["definition"]
+            + " Check signals at each session close and fill at the next session’s open when the target allocation changes. Eligible long signals share equal weights subject to Research limits. Ties use ticker order and unused capital stays in cash.",
+        }
+        for baseline in (
+            {
+                "id": "sma_crossover",
+                "name": "SMA Crossover (50/200)",
+                "description": "Follow the golden cross and death cross using the 50-day and 200-day simple moving averages.",
+                "definition": "Hold long when the 50-day simple moving average moves above the 200-day average. Exit when it moves below.",
+                "risk": "Slow averages can react late to reversals and produce repeated losses in sideways markets.",
+            },
+            {
+                "id": "rsi_reversal",
+                "name": "RSI Reversal (14, 30/70)",
+                "description": "Buy on a recovery from oversold RSI and exit on a retreat from overbought RSI.",
+                "definition": "Use Wilder’s 14-day Relative Strength Index. Enter when RSI crosses back above 30 and exit when it crosses back below 70.",
+                "risk": "Oversold stocks can continue to fall, and an exit may take time if RSI never reaches 70.",
+            },
+            {
+                "id": "macd_crossover",
+                "name": "MACD Crossover (12/26/9)",
+                "description": "Follow crosses between the MACD line and its signal line.",
+                "definition": "Subtract the 26-day exponential moving average from the 12-day average. Enter when MACD moves above its 9-day exponential signal line and exit when it moves below.",
+                "risk": "Frequent reversals can increase turnover and trading costs.",
+            },
+        )
+    ],
     {
         "id": "momentum",
         "version": "1.2.0",

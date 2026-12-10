@@ -6,7 +6,7 @@ from datetime import timedelta
 
 from . import calendar, membership
 from .lifecycles import prepared, recipients, terminal_events, event_session
-from .domain import ResearchError
+from .domain import ResearchError, TECHNICAL_BASELINE_WARMUPS
 
 MODES = ("strict", "coverage_limited")
 WARNING = "Coverage-limited exploratory research: stocks with missing or unverified inputs are excluded using availability over their possible holding windows, including dates after a decision. This can introduce survivorship and selection bias. These results do not represent a complete S&P 500 backtest or establish trading readiness."
@@ -37,7 +37,9 @@ def plan(dataset, start, end, identifier, dividend_model, mode, frequency="weekl
         raise ResearchError("Choose strict full-index or coverage-limited research.")
     dataset = prepared(dataset)
     days = calendar.sessions(start, end)
-    required = 20 if identifier in ("quality", "quality_value") else 253
+    required = TECHNICAL_BASELINE_WARMUPS.get(
+        identifier, 20 if identifier in ("quality", "quality_value") else 253
+    )
     decisions = sorted(calendar.decision_sessions(days, frequency))
     members = defaultdict(list)
     for day in days:

@@ -64,6 +64,14 @@ export function TaskDialog({
   const [strategySearch, setStrategySearch] = useState("");
   const selectedStrategies = kind === "backtest" ? strategyIds : [strategyId];
   const availableStrategies = state.strategies.filter((s) => s.implemented);
+  const selectedWarmups = selectedStrategies.map(
+    (id) =>
+      availableStrategies.find((s) => s.id === id)?.price_warmup_sessions ?? 0,
+  );
+  const baselineWarmup =
+    selectedWarmups.length > 0 && selectedWarmups.every(Boolean)
+      ? Math.max(...selectedWarmups)
+      : 0;
   const datedStrategies = availableStrategies.filter(
     (s) => s.requires_dated_sectors && selectedStrategies.includes(s.id),
   );
@@ -353,8 +361,8 @@ export function TaskDialog({
         {dataset?.kind === "imported" &&
           datedStrategies.some((s) => !s.requires_insider_research) && (
             <Notice>
-              For tests in 2024 or later, add dated sectors in Data and
-              select the resulting Research snapshot.
+              For tests in 2024 or later, add dated sectors in Data and select
+              the resulting Research snapshot.
               {needsFiledShares &&
                 " Sector-Balanced Index Sampling also needs SEC financial data on the selected snapshot."}
             </Notice>
@@ -410,12 +418,14 @@ export function TaskDialog({
                 ? "Allow 252 prior trading sessions."
                 : datedOnly
                   ? "Sector Peer Catch-up uses 63 sessions for liquidity and 21 session returns for the signal."
-                  : selectedStrategies.length > 0 &&
-                      selectedStrategies.every((id) =>
-                        ["quality", "quality_value"].includes(id),
-                      )
-                    ? "Signals need 20 earlier price sessions and an available annual filing."
-                    : "Signals need 253 earlier price sessions."}{" "}
+                  : baselineWarmup
+                    ? `Allow ${baselineWarmup} consecutive closing prices for the selected signal${selectedStrategies.length > 1 ? "s" : ""}.`
+                    : selectedStrategies.length > 0 &&
+                        selectedStrategies.every((id) =>
+                          ["quality", "quality_value"].includes(id),
+                        )
+                      ? "Signals need 20 earlier price sessions and an available annual filing."
+                      : "Signals need 253 earlier price sessions."}{" "}
               Dates default to leave warm-up history when available. Earlier
               periods can remain in cash.
             </p>
@@ -465,8 +475,8 @@ export function TaskDialog({
         <details className="details">
           <summary>How this calculation works</summary>
           <p>
-            Backtests use each strategy's weekly or month-end decision schedule
-            and model execution at the following session open.{" "}
+            Backtests use each strategy's decision schedule and model execution
+            at the following session open.{" "}
             {allocationPolicySummary(state.allocation_policy)} When limits
             prevent investment, the remainder stays in cash.
           </p>
