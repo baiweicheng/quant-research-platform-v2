@@ -30,7 +30,7 @@ SOURCE = "https://en.wikipedia.org/wiki/List_of_S%26P_500_companies"
 RETRY_DELAYS = (5, 10, 20)
 MAX_RETRY_WAIT = 60
 NEEDS_HISTORY = (
-    "Sector Peer Catch-up needs dated sector history through the last session. "
+    "Dated sector history is required through the last session. "
     "In Data, open More refresh options and add dated sectors to this Research snapshot."
 )
 NOTE = (
@@ -67,7 +67,7 @@ def require_coverage(kind, metadata, end):
         return
     if not historical_market(metadata):
         raise ResearchError(
-            "Sector Peer Catch-up needs a dated S&P 500 Research snapshot. "
+            "This strategy needs a dated S&P 500 Research snapshot. "
             "A custom list or current-only snapshot cannot run it."
         )
     if end > SEED_END and str(end) > metadata.get(PROVIDER, {}).get("through", ""):

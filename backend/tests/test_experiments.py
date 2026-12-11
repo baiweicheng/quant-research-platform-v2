@@ -91,6 +91,7 @@ def test_archived_strategy_is_unavailable_to_research_and_queued_jobs(
             "diversified_earnings_size",
             "recent_insider_investment",
             "sector_balanced_index_sampling",
+            "fundamental_momentum_quality",
         ]
         registry = client.get("/api/research/protocols").json()
         if identifier in HIDDEN_STRATEGIES:

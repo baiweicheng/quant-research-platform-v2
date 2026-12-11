@@ -132,6 +132,7 @@ class Dataset:
     dated_sector_history: tuple[dict, ...] | None = field(default=None, repr=False)
     insider_research: dict | None = field(default=None, repr=False)
     filed_share_history: dict | None = field(default=None, repr=False)
+    sec_cashflow_facts: dict | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)
@@ -647,6 +648,46 @@ STRATEGIES = [
         "requires_filed_shares": True,
         "frequency": "weekly",
         "calendar_year_comparison": True,
+        "validation_inputs": {
+            "cost_profile": "higher",
+            "coverage_mode": "strict",
+            "dividend_model": "ex_date",
+        },
+    },
+    {
+        "id": "fundamental_momentum_quality",
+        "version": "1.0.0",
+        "name": "Fundamental Momentum & Cash Quality",
+        "category": "Quality",
+        "description": (
+            "Tracks the S&P 500 under a 20-stock enhanced-index portfolio while tilting toward "
+            "issuers combining strong trailing-twelve-month operating cash flow on assets, "
+            "cash-backed earnings quality (low accruals), and year-over-year acceleration in both "
+            "operating cash flow and return on assets. Uses shrunk single-index risk estimation, "
+            "sector-neutral z-scores, and a linear turnover penalty."
+        ),
+        "risk": (
+            "Targets up to 20 stocks (<=6% per stock, <=25% per GICS sector, 3% cash reserve) while "
+            "minimizing benchmark tracking error against SPY; remains equity-market exposed."
+        ),
+        "inputs": (
+            "Captured SEC companyfacts (Assets, operating cash flow, net income), dated issuer "
+            "and sector classifications, and 253 complete stock and SPY trading sessions."
+        ),
+        "definition": (
+            "After the final trading session of each week, eligible S&P 500 members are deduplicated "
+            "per SEC CIK (retaining an active incumbent listing, otherwise selecting the highest "
+            "21-session median dollar volume), scored within GICS sector on 1%-99% winsorized "
+            "z-scores of TTM OCF/Assets, (OCF-NI)/Assets, YoY delta(OCF/Assets), and YoY delta(NI/Assets), "
+            "and weighted via an enhanced-index optimizer against SPY with single-index Ledoit-Wolf "
+            "covariance shrinkage (0.25) and a 0.10% linear turnover penalty. Executions occur at next session open."
+        ),
+        "implemented": True,
+        "research_only": True,
+        "calendar_year_comparison": True,
+        "requires_dated_sectors": True,
+        "requires_cashflow_facts": True,
+        "frequency": "weekly",
         "validation_inputs": {
             "cost_profile": "higher",
             "coverage_mode": "strict",

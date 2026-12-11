@@ -1,0 +1,25 @@
+# Fundamental Momentum & Cash Quality
+
+**Status:** Research only (`version 1.0.0`, `fundamental_momentum_quality`). Excluded from Paper Settings and paper execution approval.
+
+## Financial Thesis
+
+Cap-weighted large-cap benchmarks hold constituents in proportion to market value without conditioning on cash-flow profitability or fundamental improvement. Published empirical accounting and asset-pricing literature establishes two complementary large-cap inefficiencies:
+
+1. **Operating Cash-Flow Profitability & Low Accruals** ([Ball, Gerakos, Linnainmaa & Nikolaev, *Journal of Financial Economics*, 2016](https://doi.org/10.1016/j.jfineco.2016.05.002); [Sloan, *The Accounting Review*, 1996](https://www.jstor.org/stable/248401)): GAAP net income blends persistent operating cash generation with less persistent working-capital accruals. Sorting on trailing-twelve-month operating cash flow scaled by total assets (`OCF_ttm / Assets`) alongside cash-conversion quality (`(OCF_ttm - NI_ttm) / Assets`) separates durable cash generators from accrual-inflated earnings.
+2. **Fundamental Cash-Flow & Profitability Momentum** ([Novy-Marx, *NBER Working Paper / Review of Finance*, 2015](https://www.nber.org/papers/w21284); [Hou, Mo, Xue & Zhang, *Review of Finance*, 2021](https://doi.org/10.1093/rof/rfaa004)): Market prices underreact to year-over-year acceleration in corporate cash-flow generation (`Δ(OCF_ttm / Assets)_YoY`) and asset profitability (`Δ(NI_ttm / Assets)_YoY`).
+
+Rather than holding concentrated equal-weighted factor baskets whose unintended sector and beta tilts create large benchmark-relative drawdowns and weekly turnover drag, **Fundamental Momentum & Cash Quality** pairs these four sector-neutralized fundamental signals with **cardinality-constrained Enhanced Index Tracking** ([Canakgoz & Beasley, 2009](https://doi.org/10.1016/j.ejor.2008.02.020); [Ledoit & Wolf, 2003](https://doi.org/10.1016/S0927-5398(03)00007-0); [Gârleanu & Pedersen, 2013](https://doi.org/10.1111/jofi.12080)).
+
+## Point-in-Time Signal & Portfolio Rules
+
+- **Rebalance Schedule:** Weekly after the final exchange close (`frequency: "weekly"`), executing at the next session’s open.
+- **Universe & Issuer Deduplication:** Decision-date S&P 500 constituents excluding `SPY`, filtered for complete `253`-session trailing price/action history (`252` return days), a non-Unknown point-in-time GICS sector label, at least 15 positive-volume sessions over the trailing 21 days with positive median dollar volume, and SEC CIK identity. Dual listings sharing a CIK are deduplicated per decision date, keeping an active incumbent holding if still eligible and otherwise choosing the listing with highest 21-day median dollar volume.
+- **Point-in-Time SEC Accounting Inputs:** Uses pinned US-GAAP USD tags from SEC `companyfacts` (`Assets`, operating cash flow `NetCashProvidedByUsedInOperatingActivities` / `ContinuingOperations`, and net income `NetIncomeLoss` / `ProfitLoss` / `NetIncomeLossAvailableToCommonStockholdersBasic`), enforcing a minimum 1-calendar-day filing availability lag (`filed <= decision_day - 1 day`, `period_end <= filed`), earliest original filing priority (`(filed, accession)`), YTD-to-quarterly and annual-minus-9M Q4 recovery (`340–390` day span, `<= 550` day staleness).
+- **Sector-Neutral Alpha Score:** Each component (`OCF_ttm/Assets`, `(OCF_ttm - NI_ttm)/Assets`, `Δ(OCF_ttm/Assets)_YoY`, `Δ(NI_ttm/Assets)_YoY`) is winsorized at the 1st and 99th cross-sectional percentiles, z-scored within GICS sector (falling back to universe z-score when a sector has fewer than 5 members), and clipped to `[-3, +3]`. Eligible issuers with at least 2 of 4 components average their available component z-scores before re-standardizing cross-sectionally (missing fallback `-2.5`).
+- **Enhanced Index Optimizer:** Estimates trailing `252`-day annualized covariance shrunk `25%` toward the single-index market model target against SPY (`0.75 * S_sample + 0.25 * Sigma_SIM`) and maximizes `0.0012 * alpha · w - 0.5 * TE²(w) - 0.0010 * Σ sqrt((w_i - w_prev,i)² + eps²)` subject to up to `20` holdings, `<= 6%` weight per stock, `<= 25%` per GICS sector, `3%` cash floor (`97%` invested ceiling), and `0.25%` minimum active position floor.
+
+## Required Dataset Inputs & Limitations
+
+- Requires a historical S&P 500 Research snapshot with pinned SEC `companyfacts` (`observation_ids`), dated sector and issuer history (`dated_sectors` through the test end date for dates after `2023-12-29`), and complete `SPY` prices (`Strict` coverage, `ex_date` dividends, `Higher` cost profile locked for Validation).
+- Pre-2024 development and qualification evidence (`2017–2023`, ending `2023-12-29`) is recorded in `.project-context/evidence/enhanced-quality-momentum-2026-12-10/RESULTS.md` (`+3.52 pp/yr` chained W1–W3 CAGR lead over SPY at `Higher` costs, `6.21%` max SPY-relative drawdown, `0.58` IR, `8/8` positive `±15%` OAT perturbations). **2024-onward market and SEC data was strictly withheld during design, selection, and tuning**, leaving user Validation on `2024+` as the out-of-sample evaluation.

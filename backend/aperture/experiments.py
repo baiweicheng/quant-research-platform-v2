@@ -136,6 +136,10 @@ def create(store: Store, data: dict) -> dict:
         from .sector_balanced_index_sampling import require_inputs
 
         require_inputs(ds, days[-1])
+    elif recipe.get("requires_cashflow_facts"):
+        from .fundamental_momentum_quality import require_inputs
+
+        require_inputs(ds, days[-1])
     elif recipe.get("requires_dated_sectors"):
         from .dated_sectors import require_inputs
 

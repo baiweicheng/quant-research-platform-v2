@@ -9,6 +9,7 @@ from . import (
     __version__,
     calendar,
     dated_sectors,
+    fundamental_momentum_quality,
     insider_data,
     sector_balanced_index_sampling,
 )
@@ -78,6 +79,8 @@ from .technical_baselines import TechnicalBaseline
 
 
 def weekly_model(dataset, recipe):
+    if recipe["id"] == fundamental_momentum_quality.STRATEGY_ID:
+        return fundamental_momentum_quality.FundamentalMomentumQuality(dataset)
     if recipe["id"] == SECTOR_BALANCED_INDEX_SAMPLING:
         return sector_balanced_index_sampling.SectorBalancedIndexSampling(dataset)
     if recipe["id"] == RECENT_INSIDER_INVESTMENT:
@@ -173,6 +176,8 @@ def run(
         insider_data.require_inputs(dataset, days[-1])
     elif recipe.get("requires_filed_shares"):
         sector_balanced_index_sampling.require_inputs(dataset, days[-1])
+    elif recipe.get("requires_cashflow_facts"):
+        fundamental_momentum_quality.require_inputs(dataset, days[-1])
     elif recipe.get("requires_dated_sectors"):
         dated_sectors.require_inputs(dataset, days[-1])
     all_by_day = {
@@ -236,6 +241,7 @@ def run(
         SECTOR_PEER_CATCHUP,
         RECENT_INSIDER_INVESTMENT,
         SECTOR_BALANCED_INDEX_SAMPLING,
+        fundamental_momentum_quality.STRATEGY_ID,
     ):
         raise ResearchError(
             f"{recipe['name']} requires complete SPY prices and actions for the selected period."

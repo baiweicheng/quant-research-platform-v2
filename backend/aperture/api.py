@@ -739,6 +739,7 @@ def create_app(
             from . import (
                 calendar,
                 dated_sectors,
+                fundamental_momentum_quality,
                 insider_data,
                 sector_balanced_index_sampling,
             )
@@ -753,6 +754,8 @@ def create_app(
                 source = insider_data
             elif recipe.get("requires_filed_shares"):
                 source = sector_balanced_index_sampling
+            elif recipe.get("requires_cashflow_facts"):
+                source = fundamental_momentum_quality
             source.require_coverage(summary["kind"], summary.get("metadata", {}), end)
         return payload.model_dump(mode="json")
 

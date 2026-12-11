@@ -310,3 +310,30 @@ it("explains when only current-only Paper universe captures exist in backtest se
   expect(screen.getByText(/Current-only S&P 500 captures/)).toBeVisible();
   expect(screen.getByRole("button", { name: "Run backtest" })).toBeDisabled();
 });
+
+it("explains dated sectors and SEC financial data requirements for cash-flow strategies", () => {
+  const next: State = {
+    ...state,
+    strategies: [
+      {
+        id: "fundamental_momentum_quality",
+        name: "Fundamental Momentum & Cash Quality",
+        category: "Quality",
+        version: "1.0.0",
+        inputs: "SEC companyfacts and dated sectors",
+        risk: "Research",
+        description: "Fixture",
+        implemented: true,
+        research_only: true,
+        requires_dated_sectors: true,
+        requires_cashflow_facts: true,
+      },
+    ],
+  };
+  setup(next);
+  expect(
+    screen.getByText(
+      /Fundamental Momentum & Cash Quality also needs SEC financial data on the selected snapshot\./,
+    ),
+  ).toBeVisible();
+});

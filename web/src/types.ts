@@ -18,6 +18,7 @@ export type Strategy = {
   requires_periodic_income?: boolean;
   requires_dated_sectors?: boolean;
   requires_filed_shares?: boolean;
+  requires_cashflow_facts?: boolean;
   requires_insider_research?: boolean;
   price_warmup_sessions?: number;
   frequency?: "monthly" | "weekly" | "daily";

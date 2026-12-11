@@ -405,6 +405,20 @@ def research_dataset(store, dataset_id, recipe, *, end=None):
         dataset = replace(
             dataset, dated_sector_history=load_extension(store, dataset.metadata)
         )
+    if recipe.get("requires_cashflow_facts"):
+        from . import calendar, fundamental_momentum_quality
+
+        last = max(rows[-1].session for rows in dataset.bars.values() if rows)
+        resolved = min(end or last, last)
+        sessions = calendar.sessions(resolved - timedelta(days=10), resolved)
+        if sessions:
+            resolved = sessions[-1]
+        return replace(
+            dataset,
+            sec_cashflow_facts=fundamental_momentum_quality.load_cashflow_facts(
+                store, dataset, resolved
+            ),
+        )
     if recipe.get("requires_insider_research"):
         from .insider_data import load_extension
 

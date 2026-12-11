@@ -80,6 +80,9 @@ export function TaskDialog({
     datedStrategies.length === selectedStrategies.length;
   const needsInsider = datedStrategies.some((s) => s.requires_insider_research);
   const needsFiledShares = datedStrategies.some((s) => s.requires_filed_shares);
+  const needsCashflowFacts = datedStrategies.some(
+    (s) => s.requires_cashflow_facts,
+  );
   const visibleStrategies = availableStrategies.filter((s) =>
     `${s.name} ${s.category}`
       .toLowerCase()
@@ -365,6 +368,8 @@ export function TaskDialog({
               the resulting Research snapshot.
               {needsFiledShares &&
                 " Sector-Balanced Index Sampling also needs SEC financial data on the selected snapshot."}
+              {needsCashflowFacts &&
+                " Fundamental Momentum & Cash Quality also needs SEC financial data on the selected snapshot."}
             </Notice>
           )}
         {dataset?.kind === "imported" && needsInsider && (
