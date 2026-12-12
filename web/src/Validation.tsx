@@ -13,7 +13,12 @@ type Protocol = {
   name: string;
   hypothesis: string;
   dataset_name: string;
-  strategy: { id: string; name: string; version: string };
+  strategy: {
+    id: string;
+    name: string;
+    version: string;
+    fixed_construction?: boolean;
+  };
   start: string;
   development_end: string;
   folds?: { start: string; end: string }[];
@@ -371,11 +376,12 @@ export default function Validation({ state }: { state: State }) {
               <>
                 <p>
                   Development includes the baseline, three nonoverlapping
-                  forward windows, higher trading costs, a 3% stock cap, 15
-                  positions and monthly rebalancing. Each window starts with
-                  cash; prior observations supply signal warm-up. The recipe
-                  stays fixed; there is no fitted optimizer or combined
-                  out-of-sample return.
+                  forward windows and a higher trading-cost replay.
+                  {protocol.strategy.fixed_construction
+                    ? " The portfolio limits and weekly schedule stay fixed."
+                    : " It also tests a 3% stock cap, 15 positions and an alternate rebalancing frequency."}{" "}
+                  Each window starts with cash. Earlier observations supply
+                  signal warm-up.
                 </p>
                 <div className="validation-actions">
                   <button

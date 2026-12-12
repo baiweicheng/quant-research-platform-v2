@@ -1,6 +1,6 @@
 # Sector-Balanced Index Sampling
 
-Sector-Balanced Index Sampling v1.0.0 is a standalone Research strategy that holds 20 stocks and seeks to reproduce SPY’s return pattern with a smaller portfolio.
+Sector-Balanced Index Sampling v1.0.0 is a standalone Research strategy that holds 20 stocks and seeks to reproduce SPY’s return pattern with a smaller portfolio. Its Technical + fundamental category reflects both its market-price and return inputs and its SEC-filed issuer share counts.
 
 ## Stock selection
 

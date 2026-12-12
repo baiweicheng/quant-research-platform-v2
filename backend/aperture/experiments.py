@@ -12,6 +12,7 @@ from .backtest import run
 from .domain import (
     ARCHIVED_STRATEGIES,
     HIDDEN_STRATEGIES,
+    PRICE_VOLUME_STRATEGY_IDS,
     ResearchError,
     backtest_policy,
     decimal,
@@ -140,6 +141,10 @@ def create(store: Store, data: dict) -> dict:
         from .fundamental_momentum_quality import require_inputs
 
         require_inputs(ds, days[-1])
+    elif recipe["id"] in PRICE_VOLUME_STRATEGY_IDS:
+        from .price_volume_strategies import require_inputs
+
+        require_inputs(ds, days[-1])
     elif recipe.get("requires_dated_sectors"):
         from .dated_sectors import require_inputs
 
@@ -246,7 +251,16 @@ def create(store: Store, data: dict) -> dict:
 
 def _frozen_recipe(p: dict) -> dict:
     recipe = runnable_strategy(p["strategy_id"])
-    if p["strategy"] != recipe or p["engine_version"] != __version__:
+    display_and_access = {"category", "research_only"}
+    saved = {
+        key: value
+        for key, value in p["strategy"].items()
+        if key not in display_and_access
+    }
+    current = {
+        key: value for key, value in recipe.items() if key not in display_and_access
+    }
+    if saved != current or p["engine_version"] != __version__:
         raise ResearchError(
             "The frozen recipe or engine changed. Create a new protocol; saved results remain available."
         )
@@ -373,36 +387,39 @@ def execute(store: Store, job: dict, progress) -> dict:
             (f"Forward window {i + 1}", f["start"], f["end"], policy, regular)
             for i, f in enumerate(p["folds"])
         ]
-        specs += [
+        specs.append(
             (
                 f"Higher costs: {policy.slippage_bps + 10} + 1 bps plus size adjustment",
                 p["start"],
                 p["development_end"],
                 replace(policy, slippage_bps=policy.slippage_bps + 10),
                 regular,
-            ),
-            (
-                "Lower stock cap: 3%",
-                p["start"],
-                p["development_end"],
-                replace(policy, max_weight=decimal(".03")),
-                regular,
-            ),
-            (
-                "Fewer positions: 15",
-                p["start"],
-                p["development_end"],
-                replace(policy, positions=15),
-                regular,
-            ),
-            (
-                f"{alternative.capitalize()} rebalance",
-                p["start"],
-                p["development_end"],
-                policy,
-                alternative,
-            ),
-        ]
+            )
+        )
+        if not recipe.get("fixed_construction"):
+            specs += [
+                (
+                    "Lower stock cap: 3%",
+                    p["start"],
+                    p["development_end"],
+                    replace(policy, max_weight=decimal(".03")),
+                    regular,
+                ),
+                (
+                    "Fewer positions: 15",
+                    p["start"],
+                    p["development_end"],
+                    replace(policy, positions=15),
+                    regular,
+                ),
+                (
+                    f"{alternative.capitalize()} rebalance",
+                    p["start"],
+                    p["development_end"],
+                    policy,
+                    alternative,
+                ),
+            ]
     saved = []
     for i, (label, start, end, limits, frequency) in enumerate(specs):
         identifier = str(uuid4())

@@ -2,18 +2,16 @@
 
 from __future__ import annotations
 
-from datetime import date
-from decimal import Decimal
 import hashlib
 import json
 import math
 import random
+from datetime import date
+from decimal import Decimal
 
-from fastapi.testclient import TestClient
 import numpy as np
 import pytest
-
-from aperture import calendar, dated_sectors
+from aperture import api, calendar, dated_sectors, domain
 from aperture.api import create_app
 from aperture.backtest import run
 from aperture.domain import Bar, Dataset, ResearchError, backtest_policy, strategy
@@ -32,6 +30,7 @@ from aperture.ingest import practice_dataset
 from aperture.periodic_income import research_dataset
 from aperture.store import Store
 from aperture.worker import process_one
+from fastapi.testclient import TestClient
 
 HEADER = {"X-Aperture-Client": "1"}
 
@@ -322,15 +321,15 @@ def test_solver_caps_and_cik_deduplication_preference():
     policy = backtest_policy("higher")
     day = days[-1]
 
-    ranked, excluded, targets, notes, audit = model.decision(day, policy, {})
+    _, _, targets, _, _ = model.decision(day, policy, {})
     assert not ("AAA" in targets and "AAA_LOW" in targets)
     assert len(targets) <= policy.positions
     assert all(w <= policy.max_weight for w in targets.values())
-    assert sum(targets.values()) <= Decimal("1") - policy.cash_reserve + Decimal("1e-9")
+    assert sum(targets.values()) <= Decimal(1) - policy.cash_reserve + Decimal("1e-9")
     sec_sums = {}
     for sym, w in targets.items():
         s = sectors_map[sym]
-        sec_sums[s] = sec_sums.get(s, Decimal("0")) + w
+        sec_sums[s] = sec_sums.get(s, Decimal(0)) + w
     assert all(tot <= policy.sector_cap + Decimal("1e-9") for tot in sec_sums.values())
 
     # If AAA_LOW is already an incumbent, CIK dedup must retain AAA_LOW instead of AAA
@@ -344,6 +343,11 @@ def test_solver_caps_and_cik_deduplication_preference():
 def test_pinned_observations_pit_isolation_api_worker_and_validation(
     tmp_path, monkeypatch
 ):
+    # Retain coverage of the former entry points with the archived recipe
+    # temporarily visible only in this historical compatibility fixture.
+    for registry in (api, domain):
+        for name in ("ARCHIVED_STRATEGIES", "HIDDEN_STRATEGIES"):
+            monkeypatch.setattr(registry, name, getattr(registry, name) - {STRATEGY_ID})
     store = Store(tmp_path / "app.sqlite")
     symbols = {
         **{f"TECH{i}": "Information Technology" for i in range(6)},
@@ -617,7 +621,7 @@ def test_practice_dataset_runs_cleanly():
         STRATEGY_ID,
         start,
         end,
-        Decimal("100000"),
+        Decimal(100000),
         backtest_policy("higher"),
         dividend_model="ex_date",
         coverage_mode="strict",

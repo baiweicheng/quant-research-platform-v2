@@ -9,8 +9,8 @@ from typing import TYPE_CHECKING, Literal
 if TYPE_CHECKING:
     from .periodic_income import IncomeReport
 
-ZERO = Decimal("0")
-ONE = Decimal("1")
+ZERO = Decimal(0)
+ONE = Decimal(1)
 CENT = Decimal("0.01")
 SHARE = Decimal("0.000001")
 MAX_PORTFOLIO_POSITIONS = 20
@@ -141,8 +141,8 @@ class Policy:
     max_weight: Decimal = DEFAULT_STOCK_WEIGHT_CAP
     sector_cap: Decimal = DEFAULT_SECTOR_WEIGHT_CAP
     cash_reserve: Decimal = DEFAULT_CASH_RESERVE
-    slippage_bps: Decimal = Decimal("5")
-    fee_bps: Decimal = Decimal("1")
+    slippage_bps: Decimal = Decimal(5)
+    fee_bps: Decimal = Decimal(1)
     cost_model: Literal["fixed", "liquidity-v1"] = "fixed"
 
     def __post_init__(self):
@@ -166,8 +166,8 @@ class Policy:
         if not ZERO <= self.cash_reserve < ONE:
             raise ResearchError("The cash reserve must be between 0% and 99%.")
         if not ZERO <= self.slippage_bps <= Decimal(
-            "500"
-        ) or not ZERO <= self.fee_bps <= Decimal("500"):
+            500
+        ) or not ZERO <= self.fee_bps <= Decimal(500):
             raise ResearchError(
                 "Trading cost assumptions must be between 0 and 500 basis points."
             )
@@ -180,7 +180,7 @@ def backtest_policy(
 ) -> Policy:
     return Policy(
         positions=positions,
-        slippage_bps=Decimal("15") if profile == "higher" else Decimal("5"),
+        slippage_bps=Decimal(15) if profile == "higher" else Decimal(5),
         cost_model="liquidity-v1",
     )
 
@@ -246,6 +246,51 @@ class Portfolio:
         )
 
 
+PRICE_VOLUME_RECIPES = (
+    (
+        "stress_specific_liquidity",
+        "Stress-Specific Liquidity",
+        "Prefer liquid stocks in normal markets and stocks with lower downside price impact when SPY is under stress.",
+        "Use the sign of SPY’s trailing 21-session sum of clipped log total returns to choose the signal. In stress, rank the negative mean downside return per million dollars traded over 63 sessions. Otherwise rank 20-session median dollar volume.",
+        "A regime switch can trigger trades and favor defensive stocks during rebounds.",
+    ),
+    (
+        "failed_gap_exhaustion",
+        "Failed Gap Exhaustion",
+        "Favor stocks that tend to close high in their daily range after a negative overnight gap.",
+        "Average the closing location weighted by the absolute negative overnight log gap over 63 sessions. Retain paired nonnegative gaps as zero. Exclude split and distribution dates.",
+        "Daily bars can miss opening-auction conditions, and a weak market can extend overnight losses.",
+    ),
+    (
+        "narrow_leadership_catchup",
+        "Narrow Leadership Catch-up",
+        "Favor stocks that lag their sector’s three most liquid other issuers after adjusting for SPY exposure.",
+        "Use the current sector cohort. Fit each issuer’s SPY beta over 126 sessions and compare its 21-session average residual return with the three other issuers with the highest 20-session median dollar volume.",
+        "High turnover makes results sensitive to execution costs. Large relative declines occurred over the continuous development replay.",
+    ),
+    (
+        "illiquidity_quiet_tape",
+        "Illiquidity During Quiet Tape",
+        "Favor stocks that move less relative to SPY per dollar traded on quiet market days.",
+        "From the trailing 126 sessions, select the 42 smallest absolute SPY log total returns. Rank the negative median absolute stock-versus-SPY log return per million dollars traded on those dates.",
+        "The historical net lead fell just short of the development return hurdle. A quiet-market signal can behave differently when volatility rises.",
+    ),
+    (
+        "open_close_range_efficiency",
+        "Open-Close Range Efficiency",
+        "Favor stocks with repeated positive open-to-close moves, emphasizing larger daily ranges.",
+        "Average the signed open-to-close move divided by the daily range over 63 sessions. Weight each observation by its normalized range relative to the window median, capped between 0.5 and 2.",
+        "The historical lead disappeared when Nvidia and Apple were excluded.",
+    ),
+)
+PRICE_VOLUME_STRATEGY_IDS = frozenset(recipe[0] for recipe in PRICE_VOLUME_RECIPES)
+PRICE_VOLUME_REPLAY_INPUTS = {
+    "cost_profile": "higher",
+    "coverage_mode": "strict",
+    "dividend_model": "ex_date",
+}
+
+
 STRATEGIES = [
     *[
         {
@@ -294,6 +339,7 @@ STRATEGIES = [
         "risk": "Sharp reversals can unwind recent winners quickly.",
         "inputs": "253 complete trading sessions, split and dividend events.",
         "implemented": True,
+        "research_only": True,
     },
     {
         "id": "low_volatility",
@@ -337,6 +383,7 @@ STRATEGIES = [
         "inputs": "SEC annual diluted EPS / decision close and 12–1 total-return momentum; 253 complete price sessions. Both factors must be positive.",
         "definition": "Equal blend of cross-sectional earnings-yield and 12–1 momentum percentile ranks among stocks that qualify for both. Uses annual reported diluted EPS with explicit split adjustments, not current vendor ratios. Missing or nonpositive components exclude a stock; no single-factor fallback.",
         "implemented": True,
+        "research_only": True,
     },
     {
         "id": "liquidity_weighted_momentum",
@@ -637,7 +684,7 @@ STRATEGIES = [
         "id": "sector_balanced_index_sampling",
         "version": "1.0.0",
         "name": "Sector-Balanced Index Sampling",
-        "category": "Index sampling",
+        "category": "Technical + fundamental",
         "description": "Build a compact S&P 500 portfolio with sector weights based on issuer size. Choose stocks whose combined returns have tracked SPY.",
         "definition": "Measure sector size using dated S&P 500 membership, closing prices and original annual SEC share counts. Shortlist the 18 largest liquid issuers per sector with 252 daily returns and at least $20 million in median daily dollar volume over 63 sessions. Allocate 20 positions across sectors, with equal weights within each sector, a 6% stock cap, a 25% sector cap and at least 3% cash. Use same-sector swaps to improve how the portfolio tracks SPY over the last 252 sessions, with a preference for existing holdings. Review weekly and rebalance at the next open after the first review of each month or an eligibility change.",
         "inputs": "Historical S&P 500 membership, dated sectors, original SEC annual shares and assets, and split- and distribution-aware stock and SPY returns. For 2024 onward, use a Research snapshot with SEC financials and dated sectors.",
@@ -694,6 +741,28 @@ STRATEGIES = [
             "dividend_model": "ex_date",
         },
     },
+    *[
+        {
+            "id": identifier,
+            "version": "1.0.0",
+            "name": name,
+            "category": "Technical",
+            "description": description,
+            "definition": definition
+            + " Rank within sectors and combine with a liquidity and tracking anchor and a preference for prior selections. Target 20 issuers. Decide after the final session of each exchange week and simulate fills at the next open.",
+            "risk": risk,
+            "inputs": "Historical S&P 500 membership and dated sector and issuer labels, at least 253 daily as-traded stock and SPY bars, volumes, splits and cash distributions.",
+            "implemented": True,
+            "research_only": True,
+            "requires_dated_sectors": True,
+            "frequency": "weekly",
+            "calendar_year_comparison": True,
+            "fixed_construction": True,
+            "backtest_inputs": PRICE_VOLUME_REPLAY_INPUTS,
+            "validation_inputs": PRICE_VOLUME_REPLAY_INPUTS,
+        }
+        for identifier, name, description, definition, risk in PRICE_VOLUME_RECIPES
+    ],
 ]
 
 STRATEGIES.extend(
@@ -741,6 +810,7 @@ HIDDEN_STRATEGIES = frozenset(
         "liquidity_payout_balance",
         "liquidity_volatility_rotation",
         "sector_peer_catchup",
+        "fundamental_momentum_quality",
     }
 )
 ARCHIVED_STRATEGIES = frozenset({"quality", "quality_value"}) | HIDDEN_STRATEGIES

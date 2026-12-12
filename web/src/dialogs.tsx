@@ -78,6 +78,9 @@ export function TaskDialog({
   const datedOnly =
     datedStrategies.length > 0 &&
     datedStrategies.length === selectedStrategies.length;
+  const fixedBacktestInputs = availableStrategies.some(
+    (s) => s.backtest_inputs && selectedStrategies.includes(s.id),
+  );
   const needsInsider = datedStrategies.some((s) => s.requires_insider_research);
   const needsFiledShares = datedStrategies.some((s) => s.requires_filed_shares);
   const needsCashflowFacts = datedStrategies.some(
@@ -419,7 +422,7 @@ export function TaskDialog({
             <p className="field-hint">
               {dataset &&
                 `Dataset coverage: ${dataset.start} to ${dataset.end}. `}
-              {needsFiledShares || needsInsider
+              {needsFiledShares || needsInsider || fixedBacktestInputs
                 ? "Allow 252 prior trading sessions."
                 : datedOnly
                   ? "Sector Peer Catch-up uses 63 sessions for liquidity and 21 session returns for the signal."
@@ -434,34 +437,44 @@ export function TaskDialog({
               Dates default to leave warm-up history when available. Earlier
               periods can remain in cash.
             </p>
-            <ResearchCoverageChoice defaultValue={BACKTEST_COVERAGE} />
-            <label>
-              Dividend accounting
-              <select name="dividend_model" defaultValue="ex_date">
-                <option value="ex_date">
-                  Total-return research · reinvest on ex-date
-                </option>
-                <option value="pay_date">
-                  Cash-flow simulation · verified payment dates
-                </option>
-              </select>
-            </label>
-            <p className="field-hint">
-              Total-return research reinvests distributions at the ex-date
-              close. Cash-flow simulation waits for verified payment dates and
-              can require additional historical data.
-            </p>
-            <label>
-              Trading costs
-              <select name="cost_profile" defaultValue={BACKTEST_COST}>
-                <option value="standard">Standard</option>
-                <option value="higher">Higher costs</option>
-              </select>
-            </label>
-            <p className="field-hint">
-              Standard uses 5 bps of base slippage per side. Higher costs uses
-              15 bps. Both add a 1 bp fee allowance and a liquidity adjustment.
-            </p>
+            {fixedBacktestInputs ? (
+              <Notice>
+                This selection uses Strict coverage, ex-date total-return
+                accounting and Higher costs.
+              </Notice>
+            ) : (
+              <>
+                <ResearchCoverageChoice defaultValue={BACKTEST_COVERAGE} />
+                <label>
+                  Dividend accounting
+                  <select name="dividend_model" defaultValue="ex_date">
+                    <option value="ex_date">
+                      Total-return research · reinvest on ex-date
+                    </option>
+                    <option value="pay_date">
+                      Cash-flow simulation · verified payment dates
+                    </option>
+                  </select>
+                </label>
+                <p className="field-hint">
+                  Total-return research reinvests distributions at the ex-date
+                  close. Cash-flow simulation waits for verified payment dates
+                  and can require additional historical data.
+                </p>
+                <label>
+                  Trading costs
+                  <select name="cost_profile" defaultValue={BACKTEST_COST}>
+                    <option value="standard">Standard</option>
+                    <option value="higher">Higher costs</option>
+                  </select>
+                </label>
+                <p className="field-hint">
+                  Standard uses 5 bps of base slippage per side. Higher costs
+                  uses 15 bps. Both add a 1 bp fee allowance and a liquidity
+                  adjustment.
+                </p>
+              </>
+            )}
             <label>
               Starting capital · USD
               <input

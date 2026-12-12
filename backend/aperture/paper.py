@@ -105,6 +105,8 @@ def configuration(store):
 
 
 def configuration_issue(cfg, recipe):
+    if recipe.get("research_only") and recipe["id"] not in ARCHIVED_STRATEGIES:
+        return f"{recipe['name']} is available for Research only. Choose an available Paper strategy in settings."
     if int(cfg["policy"]["positions"]) > MAX_PORTFOLIO_POSITIONS:
         return (
             f"Edit Paper settings to use at most {MAX_PORTFOLIO_POSITIONS} positions, "
@@ -687,7 +689,7 @@ def public_state(store):
     saved_plans, saved_orders = plans(store), orders(store)
     recovery = (
         weekly_recovery(store, cfg, snap, saved_plans, saved_orders, datetime.now(UTC))
-        if frequency == "weekly" and not hidden and not archived_strategy
+        if frequency == "weekly" and not archived_strategy and not settings_issue
         else None
     )
     catch_up = month_end_catch_up(datetime.now(UTC)) if frequency == "monthly" else None

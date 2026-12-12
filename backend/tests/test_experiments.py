@@ -91,7 +91,11 @@ def test_archived_strategy_is_unavailable_to_research_and_queued_jobs(
             "diversified_earnings_size",
             "recent_insider_investment",
             "sector_balanced_index_sampling",
-            "fundamental_momentum_quality",
+            "stress_specific_liquidity",
+            "failed_gap_exhaustion",
+            "narrow_leadership_catchup",
+            "illiquidity_quiet_tape",
+            "open_close_range_efficiency",
         ]
         registry = client.get("/api/research/protocols").json()
         if identifier in HIDDEN_STRATEGIES:
@@ -196,9 +200,13 @@ def test_revised_strategy_rejects_old_protocol_before_releasing_holdout(
     assert len(store.jobs()) == 1
 
 
-def test_hidden_research_history_stays_saved_and_holds_reserved_dates(experiment):
+@pytest.mark.parametrize(
+    "hidden_id", ["liquidity_weighted_momentum", "fundamental_momentum_quality"]
+)
+def test_hidden_research_history_stays_saved_and_holds_reserved_dates(
+    experiment, hidden_id
+):
     store, _, data = experiment
-    hidden_id = "liquidity_weighted_momentum"
     p = create(store, data)
     with store.connect() as db:
         db.execute(
@@ -260,6 +268,16 @@ def test_hidden_research_history_stays_saved_and_holds_reserved_dates(experiment
     assert store.results("backtest") == [backtest]
     assert store.results("review")[0]["strategy"]["id"] == hidden_id
     assert history(store, p["id"])[0]["id"] == "saved-trial"
+
+
+def test_research_metadata_changes_preserve_frozen_recipe(experiment, monkeypatch):
+    store, _, data = experiment
+    saved = create(store, data)
+    recipe = strategy(saved["strategy_id"])
+    monkeypatch.setitem(recipe, "category", "Technical + fundamental")
+    monkeypatch.setitem(recipe, "research_only", False)
+    assert enqueue(store, saved["id"], "development")["id"]
+    assert protocol(store, saved["id"])["fingerprint"] == saved["fingerprint"]
 
 
 def test_protocol_dates_frozen_disjoint_folds_and_fingerprint(experiment):

@@ -1,3 +1,9 @@
+type FixedResearchInputs = {
+  cost_profile: "higher";
+  coverage_mode: "strict";
+  dividend_model: "ex_date";
+};
+
 export type Strategy = {
   id: string;
   version: string;
@@ -9,11 +15,9 @@ export type Strategy = {
   implemented: boolean;
   research_only?: boolean;
   validation_available?: boolean;
-  validation_inputs?: {
-    cost_profile: "higher";
-    coverage_mode: "strict";
-    dividend_model: "ex_date";
-  };
+  validation_inputs?: FixedResearchInputs;
+  backtest_inputs?: FixedResearchInputs;
+  fixed_construction?: boolean;
   requires_annual_income?: boolean;
   requires_periodic_income?: boolean;
   requires_dated_sectors?: boolean;

@@ -20,6 +20,7 @@ from .domain import (
     DEFAULT_STOCK_WEIGHT_CAP,
     HIDDEN_STRATEGIES,
     MAX_PORTFOLIO_POSITIONS,
+    PRICE_VOLUME_STRATEGY_IDS,
     STRATEGIES,
     ResearchError,
     allocation_limits,
@@ -683,6 +684,15 @@ def create_app(
 
     def validated_task(kind: str, payload: TaskRequest):
         recipe = runnable_strategy(payload.strategy_id)
+        if kind == "backtest" and (pinned := recipe.get("backtest_inputs")):
+            if any(
+                field in payload.model_fields_set and getattr(payload, field) != value
+                for field, value in pinned.items()
+            ):
+                raise ResearchError(
+                    "This strategy uses Strict coverage, ex-date total-return accounting and Higher costs."
+                )
+            payload = payload.model_copy(update=pinned)
         summary = next(
             (row for row in store.datasets() if row["id"] == payload.dataset_id), None
         )
@@ -741,6 +751,7 @@ def create_app(
                 dated_sectors,
                 fundamental_momentum_quality,
                 insider_data,
+                price_volume_strategies,
                 sector_balanced_index_sampling,
             )
 
@@ -750,7 +761,9 @@ def create_app(
                 if sessions:
                     end = sessions[-1]
             source = dated_sectors
-            if recipe.get("requires_insider_research"):
+            if payload.strategy_id in PRICE_VOLUME_STRATEGY_IDS:
+                source = price_volume_strategies
+            elif recipe.get("requires_insider_research"):
                 source = insider_data
             elif recipe.get("requires_filed_shares"):
                 source = sector_balanced_index_sampling
@@ -761,7 +774,7 @@ def create_app(
 
     @app.post("/api/tasks/backtests", status_code=202)
     def backtests(payload: BacktestBatchRequest):
-        common = payload.model_dump(exclude={"strategy_ids"})
+        common = payload.model_dump(exclude={"strategy_ids"}, exclude_unset=True)
         requests = [
             validated_task("backtest", TaskRequest(**common, strategy_id=identifier))
             for identifier in dict.fromkeys(payload.strategy_ids)

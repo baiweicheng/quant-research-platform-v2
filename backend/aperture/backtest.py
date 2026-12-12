@@ -1,9 +1,9 @@
 """A daily accounting loop with after-close decisions and next-session fills."""
 
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import date, timedelta
 from decimal import Decimal
-from typing import Callable
 
 from . import (
     __version__,
@@ -11,6 +11,7 @@ from . import (
     dated_sectors,
     fundamental_momentum_quality,
     insider_data,
+    price_volume_strategies,
     sector_balanced_index_sampling,
 )
 from .balance_sheet_stable_liquidity import (
@@ -21,6 +22,7 @@ from .cash_backed_sector_leaders import STRATEGY_ID as CASH_BACKED_SECTOR_LEADER
 from .cash_backed_sector_leaders import CashBackedSectorLeaders
 from .domain import (
     ONE,
+    PRICE_VOLUME_STRATEGY_IDS,
     TECHNICAL_BASELINE_WARMUPS,
     ZERO,
     Dataset,
@@ -79,6 +81,8 @@ from .technical_baselines import TechnicalBaseline
 
 
 def weekly_model(dataset, recipe):
+    if recipe["id"] in PRICE_VOLUME_STRATEGY_IDS:
+        return price_volume_strategies.PriceVolumeStrategy(dataset, recipe["id"])
     if recipe["id"] == fundamental_momentum_quality.STRATEGY_ID:
         return fundamental_momentum_quality.FundamentalMomentumQuality(dataset)
     if recipe["id"] == SECTOR_BALANCED_INDEX_SAMPLING:
@@ -163,7 +167,7 @@ def run(
     recipe = strategy(identifier)
     if frequency is None:
         frequency = recipe.get("frequency", "weekly")
-    if not capital.is_finite() or capital < Decimal("100"):
+    if not capital.is_finite() or capital < Decimal(100):
         raise ResearchError("Starting capital must be at least $100.")
     if frequency not in ("weekly", "monthly", "daily"):
         raise ResearchError("Choose weekly, monthly, or daily rebalancing.")
@@ -172,7 +176,15 @@ def run(
     days = calendar.sessions(start, end)
     if len(days) < 2:
         raise ResearchError("Choose a period containing at least two trading sessions.")
-    if recipe.get("requires_insider_research"):
+    if identifier in PRICE_VOLUME_STRATEGY_IDS:
+        if coverage_mode != "strict" or dividend_model != "ex_date":
+            raise ResearchError(
+                "Use Strict coverage and ex-date total-return accounting for this strategy."
+            )
+        if frequency != "weekly":
+            raise ResearchError("This strategy uses weekly decisions.")
+        price_volume_strategies.require_inputs(dataset, days[-1])
+    elif recipe.get("requires_insider_research"):
         insider_data.require_inputs(dataset, days[-1])
     elif recipe.get("requires_filed_shares"):
         sector_balanced_index_sampling.require_inputs(dataset, days[-1])
@@ -238,6 +250,7 @@ def run(
         and all(day in all_by_day["SPY"] for day in days)
     )
     if not benchmark_ready and identifier in (
+        *PRICE_VOLUME_STRATEGY_IDS,
         SECTOR_PEER_CATCHUP,
         RECENT_INSIDER_INVESTMENT,
         SECTOR_BALANCED_INDEX_SAMPLING,

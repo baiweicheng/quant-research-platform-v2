@@ -256,6 +256,9 @@ def paper(tmp_path, monkeypatch):
             [],
         ),
     )
+    # The generic paper-engine fixtures exercise the old routing with a
+    # deterministic technical strategy. Production retirement is tested below.
+    monkeypatch.setitem(strategy("momentum"), "research_only", False)
     cfg = save_configuration(
         store,
         {
@@ -1777,3 +1780,33 @@ def test_one_unavailable_quote_does_not_block_other_approved_targets(paper):
     assert len(broker.submissions) == 2 and {
         r["symbol"] for r in broker.submissions
     } == {"AAPL", "MSFT"}
+
+
+def test_research_only_paper_config_keeps_history_and_blocks_new_actions(
+    paper, monkeypatch
+):
+    store, broker, cfg = paper
+    proposal = prepared(paper)
+    allowed = allow(store)
+    monkeypatch.setitem(strategy("momentum"), "research_only", True)
+    assert approval(store) is None
+    with TestClient(
+        create_app(store.path, None), headers={"X-Aperture-Client": "1"}
+    ) as client:
+        state = client.get("/api/paper").json()
+        assert state["archived_strategy"] is None
+        assert "Research only" in state["settings_issue"]
+        assert state["config"] == cfg and state["approval"] is None
+        assert proposal["id"] in {item["id"] for item in state["plans"]}
+        for path, body in (
+            ("/api/paper/actions/prepare", {}),
+            (f"/api/paper/plans/{proposal['id']}/approve", {"acknowledge": True}),
+        ):
+            response = client.post(path, json=body)
+            assert response.status_code == 422 and "research only" in response.text
+    tick(store, broker.at, broker)
+    assert not broker.submissions
+    with store.connect() as db:
+        assert db.execute(
+            "SELECT id FROM paper_approvals WHERE id=?", (allowed["id"],)
+        ).fetchone()

@@ -682,6 +682,9 @@ export default function PaperWorkspace({ state }: { state: State }) {
   );
   const monthly = data?.frequency === "monthly";
   const catchUp = data?.catch_up;
+  const paperStrategies = state.strategies.filter((s) => !s.research_only);
+  const savedStrategyUnavailable =
+    !!cfg && !paperStrategies.some((s) => s.id === cfg.strategy_id);
   const archivedStrategy = data?.archived_strategy;
   const settingsIssue = data?.settings_issue;
   const canPrepare = !archivedStrategy && !settingsIssue;
@@ -722,7 +725,10 @@ export default function PaperWorkspace({ state }: { state: State }) {
   const ack = !!p && acknowledgedPlan === p.id;
   const planArchived =
     p && !state.strategies.some((s) => s.id === p.strategy.id);
-  const canUsePlan = canPrepare && !planArchived;
+  const planResearchOnly =
+    p &&
+    state.strategies.some((s) => s.id === p.strategy.id && s.research_only);
+  const canUsePlan = canPrepare && !planArchived && !planResearchOnly;
   const latest = data?.plans?.[0];
   const weeklyRecovery = data?.weekly_recovery;
   const adjustment = data?.fill_check?.adjustment_review;
@@ -1122,20 +1128,20 @@ export default function PaperWorkspace({ state }: { state: State }) {
                   name="strategy_id"
                   required
                   defaultValue={
-                    archivedStrategy ? "" : (cfg?.strategy_id ?? "momentum")
+                    savedStrategyUnavailable
+                      ? ""
+                      : (cfg?.strategy_id ?? paperStrategies[0]?.id ?? "")
                   }
                 >
-                  {archivedStrategy && (
-                    <option value="">Choose a strategy</option>
-                  )}
-                  {state.strategies
-                    .filter((s) => !s.research_only)
-                    .map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name} · v{s.version}
-                        {s.frequency === "monthly" && " · Month-end"}
-                      </option>
-                    ))}
+                  <option value="" disabled>
+                    Choose a strategy
+                  </option>
+                  {paperStrategies.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name} · v{s.version}
+                      {s.frequency === "monthly" && " · Month-end"}
+                    </option>
+                  ))}
                 </select>
               </label>
               <label>
@@ -1509,6 +1515,12 @@ export default function PaperWorkspace({ state }: { state: State }) {
                   <Notice>
                     {p.hidden_strategy ? "This strategy" : p.strategy.name} is
                     archived. This saved plan remains available for review.
+                  </Notice>
+                )}
+                {planResearchOnly && (
+                  <Notice>
+                    {p.strategy.name} is now Research only. This saved plan
+                    remains available for review.
                   </Notice>
                 )}
                 {p.catch_up && (
